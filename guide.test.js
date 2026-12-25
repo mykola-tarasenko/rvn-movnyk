@@ -56,6 +56,20 @@ test('«класу» й «залу»: давальний не сплутуємо
   assert.equal(edit('Там були клас і зала.').reviews.length, 1);
 });
 
+test('«який» і присудок після «клас», «зал» узгоджуємо разом з іменником', () => {
+  for (const [text, from, replacements] of [
+    ['Зайшли до залу, який ремонтують.', 'залу, який', ['залі, яка', 'залі, яку']],
+    ['Живе у класі, який не прибрав ніхто.', 'класі, який не прибрав', ['клясі, яка не прибрала']],
+    ['За залом, у якому тихо.', 'залом, у якому', ['залею, у якій']],
+    ['Клас, що був першим.', 'Клас, що був', ['Кляса, що була']]
+  ]) {
+    const result = edit(text);
+    assert.equal(result.text, text);
+    assert.deepEqual(result.reviews.map(item => [item.from, item.replacements]), [[from, replacements]]);
+  }
+  assert.equal(edit('Він сказав у класі, що прийде. Класи, які перемогли.').text, 'Він сказав у клясі, що прийде. Кляси, які перемогли.');
+});
+
 test('родовий на -ости не чіпає множини й нової частини речення', () => {
   for (const text of ['Крім того, прості люди прийшли.', 'Після вечері, гості пішли.', 'Подарунок для Кості.', 'Не було світла, і гості пішли.',
     'Для людей, можливості яких обмежені, це важливо.', 'Крім того, можливості й ресурси зросли.'])
@@ -87,10 +101,10 @@ test('друге застосування нічого не міняє, а фо�
   for (let i = 0; i < changed.length; i += 40) {
     const source = changed.slice(i, i + 40).join('\n'), first = analyze(source, options), second = analyze(first.text, options);
     assert.equal(second.text, first.text);
+    const spelling = result => result.issues.filter(item => item.type === 'spelling');
     // Слово, невідоме й у стандартному написанні (частини складних слів), не рахуємо.
-    const before = analyze(source, { ...options, initial: false, loans: false, ending: false }).issues.filter(item => item.type === 'spelling').length;
-    const unknown = second.issues.filter(item => item.type === 'spelling');
-    assert.ok(unknown.length <= before, unknown.map(item => item.from).join(', '));
+    const unknown = spelling(second);
+    if (unknown.length) assert.ok(unknown.length <= spelling(analyze(source, { ...options, initial: false, loans: false, ending: false })).length, unknown.map(item => item.from).join(', '));
     assert.deepEqual(second.issues.filter(item => ['grammar', 'number'].includes(item.type)), []);
   }
 });

@@ -112,6 +112,9 @@
     цьому: 'цій', моєму: 'моїй', твоєму: 'твоїй', своєму: 'своїй', всьому: 'всій', усьому: 'усій', одному: 'одній',
     цим: 'цією', тим: 'тією', одним: 'однією', моїм: 'моєю', твоїм: 'твоєю', своїм: 'своєю'
   }));
+  // Відносний займенник після іменника: «до залу, який ремонтують» → «до залі, яку ремонтують». «Який» — називний або знахідний.
+  const RELATIVE = new Map(['як', 'котр'].flatMap(stem => [[stem + 'ий', [stem + 'а', stem + 'у']], [stem + 'ого', [stem + 'ої']], [stem + 'ому', [stem + 'ій']], [stem + 'им', [stem + 'ою']], [stem + 'ім', [stem + 'ій']]]));
+  const RELATIVE_PREPOSITIONS = new Set('в у на з із зі до від для про за під над при без через між перед по біля навколо щодо'.split(' '));
   const NOT_MODIFIERS = new Set('тому чому кому ньому ним нім їм всім усім якому якім'.split(' '));
   const TRANSPARENT = new Set(['його', 'її', 'їх']);
   const COUNTED = new Map([['два', 'дві'], ['обидва', 'обидві'], ['півтора', 'півтори']]);
@@ -325,6 +328,16 @@
     const word = words[index];
     const gapAfter = k => text.slice(words[k].end, words[k + 1].start);
     const spaced = k => words[k + 1] && !words[k + 1].protected && /^[ \t]+$/u.test(gapAfter(k));
+    // Узгоджені слова підрядного речення одразу після іменника — варіянти замін { номер слова: форма } — або null.
+    const relativeClause = () => {
+      if (!words[index + 1] || words[index + 1].protected || !/^,[ \t]+$/u.test(gapAfter(index))) return null;
+      const pronoun = RELATIVE_PREPOSITIONS.has(words[index + 1].lower) && spaced(index + 1) ? index + 2 : index + 1;
+      const forms = RELATIVE.get(words[pronoun].lower), subject = pronoun === index + 1 && (words[pronoun].lower === 'що' || forms?.length === 2);
+      const verb = subject && spaced(pronoun) ? words[pronoun + 1].lower === 'не' && spaced(pronoun + 1) ? pronoun + 2 : pronoun + 1 : null;
+      const verbForm = verb && feminineVerb(words[verb].lower);
+      if (verbForm) return [{ ...(forms && { [pronoun]: forms[0] }), [verb]: verbForm }];
+      return forms ? forms.map(form => ({ [pronoun]: form })) : null;
+    };
     // «майстер-клас»: перша частина через дефіс не є означенням, шукаємо далі ліворуч.
     const head = index > 0 && gapAfter(index - 1) === '-' ? index - 1 : index;
     const modifiers = [];
@@ -378,15 +391,16 @@
     if (nominative && verbBefore !== null) agree.unshift(verbBefore);
     const agreeAfter = nominative ? predicate : [];
     // Чоловічий рід у називному змінює й присудок, тож автоматично не замінюємо навіть однозначну форму.
+    const clause = masculine && relativeClause();
     const homonym = word.lower === 'залом' && head === index && !INSTRUMENTAL_GOVERNORS.has(governor);
-    if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !homonym) return { to: readings[0][1] };
+    if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !homonym && !clause) return { to: readings[0][1] };
     const base = SHIFTED_BASES.find(([from]) => key.startsWith(from));
-    const first = agree.length ? agree[0] : index, last = agreeAfter.length ? agreeAfter.at(-1) : index;
-    const phrase = ([grammaticalCase, form]) => {
+    const first = agree.length ? agree[0] : index, last = clause ? Math.max(...Object.keys(clause[0]).map(Number)) : agreeAfter.length ? agreeAfter.at(-1) : index;
+    const phrase = ([grammaticalCase, form], related = {}) => {
       let result = '';
       for (let k = first; k <= last; k++) {
         const value = out[k], lower = value.toLocaleLowerCase('uk');
-        const changed = k === index ? form : k === verbBefore ? feminineVerb(lower)
+        const changed = k === index ? form : related[k] ? related[k] : k === verbBefore ? feminineVerb(lower)
           : agree.includes(k) ? COUNTED.get(lower) || feminine(lower, grammaticalCase)
             : agreeAfter.includes(k) ? feminineVerb(lower) || feminine(lower, 'nom') : lower;
         if (!changed) return null;
@@ -396,13 +410,13 @@
     };
     const message = `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `
       + (homonym ? 'Але «залом» — ще й окреме слово (залом криги). ' : '')
-      + (agree.length || agreeAfter.length ? 'Разом з іменником змінюємо й узгоджені слова. '
+      + (agree.length || agreeAfter.length || clause ? 'Разом з іменником змінюємо й узгоджені слова. '
         : nominative ? 'Якщо в реченні є присудок чоловічого роду («був», «готовий»), узгодьте й його. ' : '')
       + (readings.length > 1 ? 'Оберіть форму за відмінком: ' + readings.map(([grammaticalCase, form]) => `«${form}» — ${CASE_NAMES[grammaticalCase]}`).join(', ') + '.' : '');
     return { review: { message: message.trim(),
       // Варіянти будуємо після проходу тексту: слова праворуч ще можуть змінитися (милозвучність).
       build: () => {
-        const whole = readings.map(phrase);
+        const whole = readings.flatMap(reading => (clause || [{}]).map(related => phrase(reading, related)));
         if (whole.every(Boolean)) return { first, last, replacements: [...new Set(whole)] };
         return { first: index, last: index, replacements: [...new Set(readings.map(([, form]) => caseLike(word.value, form)))] };
       } } };
