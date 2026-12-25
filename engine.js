@@ -10,9 +10,9 @@
   const entries = new Map();
   const ROOTS = [];
 
-  function add(from, to, group, label) {
+  function add(from, to, group, label, review = '') {
     const key = from.toLocaleLowerCase('uk');
-    if (key !== to.toLocaleLowerCase('uk')) entries.set(key, { to, group, label });
+    if (key !== to.toLocaleLowerCase('uk')) entries.set(key, { to, group, label, review });
   }
   function stem(from, to, endings, group, label) {
     for (const ending of endings) add(from + ending, to + ending, group, label);
@@ -21,9 +21,19 @@
   // Корінь РВН діє в кожному слові, яке його містить: у відмінках, похідних і складних словах
   // (плян, плянування, заплянувати, генплян). skip — слова, де ці літери не є коренем
   // (планета, вагітна, кефір); review — похідні, яких путівник не визначає: лише підказка;
+  // other — друге написання, яке дозволяє путівник; note — пояснення до підказки;
   // then — поправка після заміни кореня; back — зворотний шлях до стандартного написання, якщо він не дзеркальний.
   // Повний перелік змін за словником: node scripts/audit-roots.cjs.
   function addRoot(from, to, group, label, rule = {}) { ROOTS.push({ from, to, group, label, start: false, skip: null, review: null, ...rule }); }
+  // М'яка група: у «гіперболя», «новеля» міняється не корінь, а закінчення (новели → новелі, новелою → новелею).
+  // Родового множини («новель») путівник не подає, тож його лише пропонуємо.
+  const SOFT_ENDINGS = { а: 'я', и: 'і', у: 'ю', ою: 'ею', о: 'е', ам: 'ям', ами: 'ями', ах: 'ях' };
+  function soft(noun, prefixes = ['']) {
+    for (const base of prefixes.map(prefix => prefix + noun)) {
+      for (const [from, to] of Object.entries(SOFT_ENDINGS)) add(base + from, base + to, 'loans', 'Запозичення');
+      add(base, base + 'ь', 'loans', 'Запозичення', 'За РВН це слово м’якої групи; родовий множини — на -ь.');
+    }
+  }
   function derivedLoan(lower) {
     if (lower.startsWith('медіа') && MEDIA_COMPOUND.test(lower.slice('медіа'.length))) return 'медія' + lower.slice('медіа'.length);
     return null;
@@ -63,9 +73,41 @@
     ['лаборатор', 'ляборатор', { skip: /(?<!зву|нар)колабор/u }], ['лаборант', 'ляборант', { skip: /(?<!зву|нар)колабор/u }], ['деклам', 'деклям'], ['клавіш', 'клявіш'],
     // Іменник «клас» змінює рід (кляса), тому його відмінки обробляє SHIFTED, а не корінь.
     // «-клася», «-клась» — минулий час дієслів на -ктися (зреклася, запеклась), а не «клас».
-    ['клас', 'кляс', { skip: /класт|клас[яь]$|ніклас|клас(?:|а|у|ом|і|е|и|ів|ам|ами|ах)$/u }]
+    ['клас', 'кляс', { skip: /класт|клас[яь]$|ніклас|клас(?:|а|у|ом|і|е|и|ів|ам|ами|ах)$/u }],
+    // Путівник, «Лямпа, бальон, заля?»: льо, ля, ль, лю.
+    ['балон', 'бальон', { skip: /абалон|рибалон/u }], ['блуз', 'блюз', { skip: /облуз/u, review: /блузон/u }], ['колоквіум', 'кольоквіюм'], ['лозунг', 'льозунґ'],
+    // «Віолончель» і «віолончеллю» міняють відміну: перше — у SHIFTED, друге — серед окремих слів нижче.
+    ['віолонч', 'віольонч', { skip: /віолончел(?:ь|лю|ей)$/u }],
+    ['пломб', 'пльомб', { skip: /^апломб/u, review: /пломбір/u }],
+    ['флор', 'фльор', { skip: /сафлор|флор(?!(?:|а|и|і|у|ою|о|ам|ами|ах)$|альн|аріум|ист|отерап|омоза|н)/u, review: /пасифлор|флор(?:альн|аріум|ист|отерап|омоза|н)/u }],
+    // «Флот» змінює рід (фльота) — у SHIFTED. Флотація збагачує руду, а не плаває: путівник про неї не каже.
+    // Повітрофлотський — здебільшого проспект.
+    ['флот', 'фльот', { skip: /афлоток|тифлот|флот(?:|а|у|ові|ом|і|е|и|ів|ам|ами|ах)$/u, review: /(?:повітро|червоно|красно)флот|флот(?:ац|ат|ов(?!од)|у[вюєй]|оконц|ореаг)/u }],
+    ['балад', 'баляд'], ['лагун', 'ляґун', { skip: /благун/u }], ['ландшафт', 'ляндшафт'], ['макулатур', 'макулятур'], ['номенклатур', 'номенклятур'],
+    ['парламент', 'парлямент', { review: /парламентер/u }], ['плацкарт', 'пляцкарт'], ['постулат', 'постулят'], ['проклам', 'проклям'], ['флакон', 'флякон'],
+    ['фламінг', 'флямінґ'], ['циферблат', 'циферблят'], ['балкон', 'балькон'], ['бухгалтер', 'бухгальтер'], ['целюлоз', 'целюльоз'],
+    ['алфавіт', 'альфабет', { review: /./u, other: 'алфавит', note: 'Путівник подає обидва написання: «альфабет» і «алфавит». Оберіть одне на весь текст.' }],
+    // «Маратон чи марафон?»
+    ['арифмет', 'аритмет'], ['коринф', 'корінт'], ['коринт', 'корінт', { review: /./u }],
+    ['афін', 'атен', { start: true, skip: /^афін(?!ськ|ян|е?ц|(?:а|у|ою|і|о)$)/u, review: /^афін(?:а|у|ою|і|о)$/u }],
+    // «H — Г, G — Ґ» та «Европа, Еспанія?». «Гум» — лише ґума й вироби з неї, а не гуманний, гумор чи гумус.
+    ['гладіат', 'ґлядіят'], ['грандіоз', 'ґрандіоз'], ['металург', 'металюрґ'], ['енерг', 'енерґ', { skip: /адренерг/u, review: /енерго$|енергодар/u }],
+    ['гум', 'ґум', {
+      skip: /(?:ар|екс|ін|кушу)гум|гум(?!(?:|а|и|і|у|ою|о|ам|ами|ах|к[аиуо]|кою|кам|ками|ках|ці|ок)$|оч|ов(?!ц)|у[вюєй]|отехн|откан|оподіб|озміш|ометал|оазб|оасф|остріл|іараб|ілак)/u,
+      review: /^гум$|дегум|іараб|ілак/u
+    }],
+    ['іспан', 'еспан', { skip: /[гр]іспан/u }]
   ]) addRoot(from, to, 'loans', 'Запозичення', rule);
-  for (const [from, to] of [['бацила', 'бациля'], ['бацили', 'бацилі'], ['бацилу', 'бацилю'], ['бацилою', 'бацилею']]) pair(from, to, 'loans', 'Запозичення');
+  soft('бацил');
+  soft('гіпербол');
+  soft('капел', ['', 'агіт', 'хор']);
+  soft('капсул', ['', 'мікро', 'міні', 'радіо']);
+  soft('новел', ['', 'відео', 'кіно', 'мікро', 'радіо', 'теле', 'фото']);
+  pair('віолончеллю', 'віольончелею', 'loans', 'Запозичення');
+  add('віолончелей', 'віольончель', 'loans', 'Запозичення', 'За РВН це слово м’якої групи; родовий множини — на -ь.');
+  stem('Іспані', 'Еспані', ['я', 'ї', 'ю', 'єю', 'є'], 'loans', 'Початкове е');
+  stem('Афін', 'Атен', ['', 'и', 'ам', 'ами', 'ах'], 'loans', 'Грецьке θ → т');
+  stem('Коринф', 'Корінт', ['', 'а', 'у', 'ові', 'ом', 'і', 'е'], 'loans', 'Грецьке θ → т');
   pair('медіа', 'медія', 'loans', 'Іа → ія в запозиченні');
   stem('інстаграм', 'інстаґрам', HARD_NOUN, 'loans', 'G → ґ у назві соцмережі');
   stem('телеграм', 'телеґрам', ['', 'у', 'ові', 'ом', 'і'], 'loans', 'G → ґ у назві соцмережі');
@@ -75,7 +117,7 @@
   stem('європ', 'европ', ['', 'а', 'и', 'і', 'у', 'ою', 'о', 'ам', 'ами', 'ах'], 'loans', 'Запозичення');
   pair('Євфрат', 'Евфрат', 'loans', 'Запозичення');
 
-  // За РВН «клас» і «зал» — жіночого роду (кляса, заля). Кожна форма має прочитання [відмінок, форма РВН, рід
+  // За РВН «клас», «зал» і «флот» — жіночого роду (кляса, заля, фльота). Кожна форма має прочитання [відмінок, форма РВН, рід
   // стандартної форми: m — чоловічий, f — «зала», p — множина]. Неоднозначні форми та сполуки з означенням
   // чоловічого роду не змінюємо автоматично, а пропонуємо на перевірку.
   const SHIFTED = new Map([
@@ -84,17 +126,22 @@
     ['класам', [['pl', 'клясам', 'p']]], ['класами', [['pl', 'клясами', 'p']]], ['класах', [['pl', 'клясах', 'p']]],
     ['зал', [['nom', 'заля'], ['acc', 'залю']]], ['залу', [['gen', 'залі'], ['dat', 'залі'], ['acc', 'залю', 'f']]], ['залові', [['dat', 'залі']]],
     ['залом', [['ins', 'залею']]], ['зали', [['pl', 'залі', 'p']]], ['зала', [['nom', 'заля', 'f']]], ['залою', [['ins', 'залею', 'f']]],
-    ['залам', [['pl', 'залям', 'p']]], ['залами', [['pl', 'залями', 'p']]], ['залах', [['pl', 'залях', 'p']]]
+    ['залам', [['pl', 'залям', 'p']]], ['залами', [['pl', 'залями', 'p']]], ['залах', [['pl', 'залях', 'p']]],
+    ['флот', [['nom', 'фльота'], ['acc', 'фльоту']]], ['флоту', [['gen', 'фльоти'], ['dat', 'фльоті']]], ['флотові', [['dat', 'фльоті']]],
+    ['флотом', [['ins', 'фльотою']]], ['флоті', [['loc', 'фльоті']]], ['флоти', [['pl', 'фльоти', 'p']]], ['флотів', [['pl', 'фльот', 'p']]],
+    ['флотам', [['pl', 'фльотам', 'p']]], ['флотами', [['pl', 'фльотами', 'p']]], ['флотах', [['pl', 'фльотах', 'p']]],
+    // Рід той самий, але «віолончель» — і називний, і знахідний, а за РВН це різні форми.
+    ['віолончель', [['nom', 'віольончеля', 'f'], ['acc', 'віольончелю', 'f']]]
   ]);
   // Основна форма іменника (для підказок) і форма РВН → стандартні: «залю» → «зал», «залу».
-  const SHIFTED_BASES = [['клас', 'кляса'], ['зал', 'заля']];
+  const SHIFTED_BASES = [['клас', 'кляса'], ['зал', 'заля'], ['флот', 'фльота'], ['віолончель', 'віольончеля']];
   const SHIFTED_SOURCES = new Map();
   // Родовий множини м'якої групи («п'ять заль») сам Мовник не ставить, але це правильна форма.
   SHIFTED_SOURCES.set('заль', ['залів']);
   for (const [key, readings] of SHIFTED) for (const [, form] of readings) SHIFTED_SOURCES.set(form, [...(SHIFTED_SOURCES.get(form) || []), key]);
-  // «Залом» — ще й окреме слово (залом криги), тож певним орудний відмінок є лише після прийменника.
   // «Класу» — родовий («учні класу») або давальний («завдяки класу», «дала класу завдання»): давальний видно з дієслова.
   const DATIVE_VERB = /(?:ла|ло|ли|ти|(?<!с)ть|є|мо|те|[ауюя]ю|[аяиіїу]в|іг)$/u;
+  // «Залом» — ще й окреме слово (залом криги), тож певним орудний відмінок є лише після прийменника.
   const INSTRUMENTAL_GOVERNORS = new Set('за над під перед поза понад між поміж з із зі'.split(' '));
   const CASE_NAMES = { nom: 'називний', acc: 'знахідний', gen: 'родовий', dat: 'давальний', ins: 'орудний', loc: 'місцевий', pl: 'множина', adj: 'прикметник' };
   const ACCUSATIVE_GOVERNORS = new Set('у в на за через про крізь під понад поза'.split(' '));
@@ -119,7 +166,8 @@
   const TRANSPARENT = new Set(['його', 'її', 'їх']);
   const COUNTED = new Map([['два', 'дві'], ['обидва', 'обидві'], ['півтора', 'півтори']]);
   // Злиті складні слова: «спортзал», «майстерклас». Перелік перших частин закритий, бо закінчення
-  // -зала/-зали мають і дієслова (сказала, сказали), а -зал — «вокзал», «футзал».
+  // -зала/-зали мають і дієслова (сказала, сказали), а -зал — «вокзал», «футзал». Скорочення з «флот»
+  // («морфлот») путівник не подає, тож їх лише пропонуємо.
   // Присудок до підмета «зал/клас» у називному: «Зал був повний» → «Заля була повна».
   const COPULAS = new Set('був став виявився здавався залишався залишився лишався лишився'.split(' '));
   function feminineVerb(lower) {
@@ -130,6 +178,8 @@
     return null;
   }
   const SHIFTED_COMPOUND = /^(аван|авдієнц|аудієнц|бізнес|відео|віп|кіно|стереокіно|конференц|кур|маш|прес|род|спорт|танц|економ|екстра|еліт|євро|майстер|мета|над|під|преміум|псевдо|спец|супер|пів)((?:клас|зал)\p{L}*)$/u;
+  const FLEET_COMPOUND = /^(авіа|гідро|космо|мор|порто|річ|торг)(флот\p{L}*)$/u;
+  const shiftedCompound = lower => lower.match(SHIFTED_COMPOUND) || lower.match(FLEET_COMPOUND);
 
   const GENITIVE = new Map([
     ['радості', 'радости'], ['вісті', 'вісти'], ['смерті', 'смерти'], ['чверті', 'чверти'],
@@ -265,17 +315,19 @@
   }
   // Форма РВН для слова без точного запису: «медіа»-складні слова й корені з ROOTS.
   function rootForm(lower, enabled = {}) {
-    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false;
+    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false, other = null, note = '';
     const labels = form === lower ? [] : ['Іа → ія в медійних складних словах'];
     for (const rule of ROOTS) {
       const status = enabled[rule.group] !== false && form.includes(rule.from) && rootStatus(rule, lower);
       if (!status || status === 'skip') continue;
+      if (rule.other) other = form.replaceAll(rule.from, rule.other);
       form = rule.start ? rule.to + form.slice(rule.from.length) : form.replaceAll(rule.from, rule.to);
       if (rule.then) form = form.replace(...rule.then);
       review ||= status === 'review';
+      note ||= rule.note || '';
       labels.push(`${rule.label}: ${rule.from} → ${rule.to}`);
     }
-    return form === lower ? null : { to: form, review, label: labels.join('; ') };
+    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, label: labels.join('; ') };
   }
   // Путівник: IA — ІЯ, IU — ІЮ («варіянт», «геніяльний»). Самі не виправляємо, але таке написання знаємо.
   const softened = lower => lower.replace(/^медіа/u, 'медія').replace(/іа(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ія').replace(/іу(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ію');
@@ -289,23 +341,24 @@
     for (const rule of ROOTS) {
       if (rule.start ? lower.startsWith(rule.to) : lower.includes(rule.to))
         widen(form => rule.back ? rule.back(form) : [rule.start ? rule.from + form.slice(rule.to.length) : form.replaceAll(rule.to, rule.from)]);
+      if (rule.other && lower.includes(rule.other)) widen(form => [form.replaceAll(rule.other, rule.from)]);
     }
     widen(form => [hardened(form)]);
     forms.delete(lower);
-    return [...forms].filter(form => softened(rootForm(form)?.to || form) === softened(lower));
+    return [...forms].filter(form => (rootForm(form)?.options || [form]).some(option => softened(option) === softened(lower)));
   }
   // Стандартні форми слова з «кляса» чи «заля»: «кінозалею» → «кінозалом», «конференц-заля» → «конференц-зал».
   function shiftedSources(lower) {
-    const match = lower.match(/^(.*?)((?:кляс|зал)\p{L}*)$/u);
+    const match = lower.match(/^(.*?)((?:кляс|зал|фльот|віольончел)\p{L}*)$/u);
     return match ? (SHIFTED_SOURCES.get(match[2]) || []).map(key => match[1] + key) : [];
   }
-  // Рід іменників, які РВН переводить у жіночий: «кляса», «кінозаля» — f; для «клас», «зал» рід не визначаємо,
+  // Рід іменників, які РВН переводить у жіночий: «кляса», «кінозаля», «фльота» — f; для «клас», «зал», «флот» рід не визначаємо,
   // бо їх замінює shiftedNoun. Для решти слів — undefined.
   function shiftedGender(lower) {
     const base = SHIFTED_BASES.find(([from, to]) => lower.endsWith(from) || lower.endsWith(to));
     if (!base) return undefined;
     const prefix = lower.slice(0, -(lower.endsWith(base[1]) ? base[1] : base[0]).length);
-    if (prefix && !SHIFTED_COMPOUND.test(prefix + base[0])) return undefined;
+    if (prefix && !shiftedCompound(prefix + base[0])) return undefined;
     return lower.endsWith(base[1]) ? 'f' : null;
   }
   function feminine(lower, grammaticalCase) {
@@ -318,7 +371,7 @@
     || (lower.length > 3 && !NOT_MODIFIERS.has(lower) && /(?:ий|ій|ого|ього|ому|ьому|им|ім)$/u.test(lower));
   function shiftedParts(lower) {
     if (SHIFTED.has(lower)) return { prefix: '', key: lower };
-    const match = lower.match(SHIFTED_COMPOUND);
+    const match = shiftedCompound(lower);
     return match && SHIFTED.has(match[2]) ? { prefix: match[1], key: match[2] } : null;
   }
   // Дієслово перед іменником у множині, інфінітиві чи 1–2 особі вимагає додатка (знахідний): «провели майстер-клас».
@@ -393,7 +446,9 @@
     // Чоловічий рід у називному змінює й присудок, тож автоматично не замінюємо навіть однозначну форму.
     const clause = masculine && relativeClause();
     const homonym = word.lower === 'залом' && head === index && !INSTRUMENTAL_GOVERNORS.has(governor);
-    if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !homonym && !clause) return { to: readings[0][1] };
+    // «Морфлот» — скорочення, а «віолончель» без прийменника може бути й називним, і знахідним.
+    const unsure = homonym || (prefix && key.startsWith('флот')) || (key === 'віолончель' && !ACCUSATIVE_GOVERNORS.has(governor));
+    if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !unsure && !clause) return { to: readings[0][1] };
     const base = SHIFTED_BASES.find(([from]) => key.startsWith(from));
     const first = agree.length ? agree[0] : index, last = clause ? Math.max(...Object.keys(clause[0]).map(Number)) : agreeAfter.length ? agreeAfter.at(-1) : index;
     const phrase = ([grammaticalCase, form], related = {}) => {
@@ -408,7 +463,7 @@
       }
       return result;
     };
-    const message = `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `
+    const message = (key === 'віолончель' ? 'За РВН це слово першої відміни: «віольончеля», «віольончелю». ' : `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `)
       + (homonym ? 'Але «залом» — ще й окреме слово (залом криги). ' : '')
       + (agree.length || agreeAfter.length || clause ? 'Разом з іменником змінюємо й узгоджені слова. '
         : nominative ? 'Якщо в реченні є присудок чоловічого роду («був», «готовий»), узгодьте й його. ' : '')
@@ -439,12 +494,13 @@
       const isTelegram = word.lower.startsWith('телеграм') || word.lower === 'telegram';
       const isTgChannel = word.lower === 'тг' && text.slice(word.end, words[index + 1]?.start) === '-' && words[index + 1]?.lower.startsWith('канал');
       if (rule) {
-        if (enabled[rule.group] && (!isTelegram || socialPlatformContext(words, index, text)) && (word.lower !== 'тг' || isTgChannel)) {
+        if (enabled[rule.group] && rule.review) hints[index] = { to: [rule.to], message: rule.review };
+        else if (enabled[rule.group] && (!isTelegram || socialPlatformContext(words, index, text)) && (word.lower !== 'тг' || isTgChannel)) {
           replacement = caseLike(word.value, rule.to); label = rule.label;
         }
       } else if (shiftedParts(word.lower)) {
         const shifted = enabled.loans && shiftedNoun(words, index, text, out, shiftedParts(word.lower));
-        if (shifted?.to && properName(word.value, sentenceStart)) hints[index] = { to: shifted.to, message: 'Можлива власна назва, а назв не виправляємо. Якщо це звичайне слово, за РВН воно жіночого роду («заля»).' };
+        if (shifted?.to && properName(word.value, sentenceStart)) hints[index] = { to: [shifted.to], message: `Можлива власна назва, а назв не виправляємо. Якщо це звичайне слово, за РВН воно пишеться «${shifted.to}».` };
         else if (shifted?.to) { replacement = caseLike(word.value, shifted.to); label = 'Запозичення: жіночий рід за РВН'; }
         else if (shifted?.review) pending.push(shifted.review);
       } else {
@@ -453,7 +509,7 @@
         const common = derived && known(word.lower), name = derived && !common && known(word.value.replace(/[’ʼ]/g, "'"));
         if (common || name) {
           if (common && !derived.review && !properName(word.value, sentenceStart)) { replacement = caseLike(word.value, derived.to); label = derived.label; }
-          else hints[index] = { to: derived.to, message: `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
+          else hints[index] = { to: derived.options, message: derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
         }
       }
       const overrides = enabled.genitiveOverrides || [];
@@ -472,7 +528,7 @@
       const candidate = enabled.euphony && !word.protected && out[index] === word.value && euphony(word, words, index, text, out);
       if (candidate) { out[index] = caseLike(word.value, candidate); labels[index] = 'Милозвучність'; }
       if (out[index] !== word.value) changes.push({ from: word.value, to: out[index], rule: labels[index], start, end: start + out[index].length });
-      if (hints[index]) reviews.push({ start, end: start + out[index].length, from: out[index], replacements: [caseLike(word.value, hints[index].to)], message: hints[index].message });
+      if (hints[index]) reviews.push({ start, end: start + out[index].length, from: out[index], replacements: hints[index].to.map(form => caseLike(word.value, form)), message: hints[index].message });
       output += out[index]; cursor = word.end;
     });
     for (const review of pending) {
@@ -492,9 +548,9 @@
     roots: () => ROOTS.map(rule => ({ ...rule, status: lower => rootStatus(rule, lower) })),
     accepted: word => {
       const lower = word.toLocaleLowerCase('uk');
-      const compound = lower.match(/^(\p{L}+?)((?:кляс|зал)\p{L}*)$/u);
+      const compound = lower.match(/^(\p{L}+?)((?:кляс|зал|фльот)\p{L}*)$/u);
       return accepted.has(lower) || (lower.startsWith('медія') && MEDIA_COMPOUND.test(lower.slice('медія'.length)))
-        || Boolean(compound && SHIFTED_COMPOUND.test(compound[1] + 'клас') && accepted.has(compound[2]));
+        || Boolean(compound && shiftedCompound(compound[1] + (compound[2].startsWith('фльот') ? 'флот' : 'клас')) && accepted.has(compound[2]));
     },
     acceptedAbbreviation: word => abbreviations.has(word.toLocaleLowerCase('uk')),
     rvnWords: () => [...accepted],

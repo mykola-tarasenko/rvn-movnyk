@@ -153,7 +153,9 @@
     // many — родовий множини (5+), genSing — родовий однини (дроби). Неоднозначні основи пропускаємо.
     function nounParadigm(value) {
       const written = value.toLocaleLowerCase('uk').replace(/[’ʼ]/gu, "'");
-      // «Фавни» — і множина від «фавн», і «фавна» за РВН: таке слово неоднозначне.
+      // «Фавни» — і множина від «фавн», і «фавна» за РВН; «капсуль» — і детонатор, і родовий множини від «капсуля»:
+      // такі слова неоднозначні.
+      if (spell.bases(written).length && engine.accepted(written)) return null;
       const found = [...new Set([...bases(written), ...standard(written).flatMap(form => spell.bases(form))])];
       const lemma = found[0];
       if (found.length !== 1 || !spell.inflected(lemma) || isVerbLemma(lemma) || isAdjectiveLemma(lemma)) return null;

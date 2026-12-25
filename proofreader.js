@@ -22,7 +22,7 @@
     const capitalized = word => word[0] !== word[0].toLocaleLowerCase('uk');
     function properName(word, sentenceStart) {
       const names = capitalized(word) ? spell.bases(norm(word)).filter(capitalized) : [];
-      return names.length > 0 && !(sentenceStart && names.some(name => spell.bases(name.toLocaleLowerCase('uk')).includes(name.toLocaleLowerCase('uk'))));
+      return names.length > 0 && !(sentenceStart && names.every(name => spell.bases(name.toLocaleLowerCase('uk')).includes(name.toLocaleLowerCase('uk'))));
     }
     function accepted(word, personal, sharedGenitive = []) {
       const w = norm(word), lower = w.toLocaleLowerCase('uk');
