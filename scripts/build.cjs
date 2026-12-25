@@ -6,7 +6,8 @@ const project = path.resolve(__dirname, '..');
 
 // Мітка версії за вмістом: браузер і GitHub Pages кешують стилі та скрипти, тож після оновлення
 // сторінка має посилатися на нову адресу файла (app.js?v=…), інакше показує стару версію.
-const assetVersion = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(project, file))).digest('hex').slice(0, 10);
+// Кінці рядків зводимо до LF: Git для Windows видає файли з CRLF, і без цього збірка там давала б инші мітки, ніж на GitHub.
+const assetVersion = file => crypto.createHash('sha256').update(fs.readFileSync(path.join(project, file), 'utf8').replace(/\r\n/g, '\n')).digest('hex').slice(0, 10);
 function stampAssets() {
   const page = path.join(project, 'index.html');
   const html = fs.readFileSync(page, 'utf8').replace(/((?:href|src)=")([\w./-]+\.(?:css|js))(?:\?v=[^"]*)?"/g,

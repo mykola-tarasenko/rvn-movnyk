@@ -101,6 +101,9 @@
     }
     // Іменник у початковій формі: рід за закінченням; сумнівні закінчення (-ь, -сть, шиплячі) пропускаємо.
     function nounGender(word) {
+      // «Кляса» й «заля» — жіночого роду, хоча словник знає лише «клас» і «зал».
+      const shifted = engine.shiftedGender(word.toLocaleLowerCase('uk'));
+      if (shifted !== undefined) return shifted;
       const candidates = [word, ...standard(word)].flatMap(form => [form.toLocaleLowerCase('uk'), form]);
       const lemma = candidates.find(form => spell.inflected(form));
       const lower = lemma ? lemma.toLocaleLowerCase('uk') : '';
@@ -113,6 +116,14 @@
       if (/(?:ть|[ьчжшщв])$/u.test(lower)) return null;
       if (/[бгґдзклмнпрстфхцй]$/u.test(lower)) return 'm';
       return null;
+    }
+    // Рід іменника, до якого належить означення перед словом words[index]. У складному через дефіс перша частина часто
+    // незмінна («цікава майстер-кляса», «нова веб-сторінка»), тож рід певний лише тоді, коли обидві частини однакові.
+    function headGender(words, index, text) {
+      let last = index;
+      while (words[last + 1] && text.slice(words[last].end, words[last + 1].start) === '-') last++;
+      const gender = nounGender(words[last].value);
+      return last === index || engine.shiftedGender(words[last].lower) !== undefined || nounGender(words[index].value) === gender ? gender : null;
     }
     function adjectiveForms(lemma) {
       const soft = !/ий$/u.test(lemma), stem = lemma.slice(0, -2);
@@ -141,7 +152,9 @@
     // Прямі форми іменника для узгодження з числівником: lemma — називний однини, few — називний множини (2–4),
     // many — родовий множини (5+), genSing — родовий однини (дроби). Неоднозначні основи пропускаємо.
     function nounParadigm(value) {
-      const found = bases(value.toLocaleLowerCase('uk').replace(/[’ʼ]/gu, "'"));
+      const written = value.toLocaleLowerCase('uk').replace(/[’ʼ]/gu, "'");
+      // «Фавни» — і множина від «фавн», і «фавна» за РВН: таке слово неоднозначне.
+      const found = [...new Set([...bases(written), ...standard(written).flatMap(form => spell.bases(form))])];
       const lemma = found[0];
       if (found.length !== 1 || !spell.inflected(lemma) || isVerbLemma(lemma) || isAdjectiveLemma(lemma)) return null;
       const forms = spell.forms(lemma), gender = nounGender(lemma);
@@ -323,7 +336,7 @@
           if (next && joined(word, next) && !next.protected) {
             // Прикметник може збігатися з формою дієслова (синій — синіти), тож досить однієї основи-прикметника.
             const adjectives = bases(word.lower).filter(isAdjectiveLemma);
-            const gender = adjectives.length > 0 && nounGender(next.value);
+            const gender = adjectives.length > 0 && headGender(words, index + 1, text);
             if (gender) {
               // Порівнюємо в стандартному написанні, а пропонуємо форму РВН: «спеціяльна плятформа».
               const written = spell.bases(word.lower).length ? word.lower : standard(word.lower)[0] || word.lower;

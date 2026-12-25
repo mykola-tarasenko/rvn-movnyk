@@ -13,8 +13,17 @@
     const suggestionCache = new Map();
     const rules = grammarRules.create(spell);
     // Похідне слово РВН (плянування, матеріялізм) приймаємо, якщо словник знає його стандартне написання.
+    const knownForm = (word, form) => spell.correct(form) || spell.correct(engine.caseLike(word, form));
     const correct = word => spell.correct(word)
-      || engine.standardForms(word.toLocaleLowerCase('uk')).some(form => spell.correct(form) || spell.correct(engine.caseLike(word, form)));
+      || engine.standardForms(word.toLocaleLowerCase('uk')).some(form => knownForm(word, form))
+      || engine.shiftedSources(word.toLocaleLowerCase('uk')).some(form => knownForm(word, form));
+    // Власна назва, що збігається зі звичайним словом: село Гвардійське, газета «Марафон». На початку речення велика
+    // літера нічого не каже, тож назвою вважаємо лише слово, якого немає серед звичайних основ (Гвардійське, але не Марафон).
+    const capitalized = word => word[0] !== word[0].toLocaleLowerCase('uk');
+    function properName(word, sentenceStart) {
+      const names = capitalized(word) ? spell.bases(norm(word)).filter(capitalized) : [];
+      return names.length > 0 && !(sentenceStart && names.some(name => spell.bases(name.toLocaleLowerCase('uk')).includes(name.toLocaleLowerCase('uk'))));
+    }
     function accepted(word, personal, sharedGenitive = []) {
       const w = norm(word), lower = w.toLocaleLowerCase('uk');
       if (personal.has(lower) || engine.accepted(lower) || ['РВН', 'ГО'].includes(word)) return true;
@@ -24,6 +33,22 @@
         if (correct(modern)) return true;
       }
       return false;
+    }
+
+    // Прямі лапки замінюємо лише в рядку, де всі вони складаються в пари без вкладення: ліва — після пробілу чи дужки,
+    // права — перед пробілом або розділовим знаком. Дюйми (24" монітор), вкладені й непарні лапки не чіпаємо.
+    function quotePairs(text, ranges) {
+      const pairs = new Set(), unclear = [];
+      let lineStart = 0;
+      for (const line of text.split('\n')) {
+        const marks = [...line.matchAll(/"/gu)].map(match => lineStart + match.index).filter(index => !ranges.some(r => index >= r.start && index < r.end));
+        lineStart += line.length + 1;
+        const opens = index => /^(?:|[\s([{])$/u.test(text[index - 1] ?? '') && /[^\s"]/u.test(text[index + 1] ?? '');
+        const closes = index => /^(?:|[\s.,;:!?…)\]}—–])$/u.test(text[index + 1] ?? '') && /[^\s"]/u.test(text[index - 1] ?? '');
+        if (marks.length % 2 === 0 && marks.every((index, i) => i % 2 ? closes(index) : opens(index))) marks.forEach((index, i) => { if (i % 2 === 0) pairs.add(index); });
+        else unclear.push(...marks.filter(index => !/\d/u.test(text[index - 1] ?? '')).slice(0, 1));
+      }
+      return { pairs, unclear };
     }
 
     function typography(text) {
@@ -73,7 +98,8 @@
       // Число й одиниця міри або знак номера: «100 грн», «5 кг», «№ 5».
       replace(/(\d)(грн|коп|кг|км|см|мм|мл|га|год|хв|тис|млн|млрд|л|г|м|т)(?![\p{L}\d])/gu, (_, number, unit) => number + ' ' + unit, 'Між числом і скороченою назвою одиниці ставимо пробіл.');
       replace(/№(?=\d)/gu, '№ ', 'Після знака номера ставимо пробіл.');
-      replace(/"([^"\n]+)"/gu, (_, inside) => '«' + inside + '»', 'Українські парні лапки.');
+      const { pairs } = quotePairs(text, engine.protectedRanges(text));
+      replace(/"([^"\n]+)"/gu, (match, inside, start) => pairs.has(start) ? '«' + inside + '»' : match, 'Українські парні лапки.');
       replace(/([А-Яа-яІіЇїЄєҐґ»]) - (?=[А-Яа-яІіЇїЄєҐґ«])/gu, (_, before) => before + ' — ', 'Тире між частинами вислову.');
       replace(/([\p{L}\p{M}\p{N}])(?=[([{])/gu, (_, before) => before + ' ', 'Пробіл перед відкривною дужкою.');
       replace(/([([{])[ \t]+/gu, (_, bracket) => bracket, 'Після відкривної дужки пробіл не ставимо.');
@@ -87,7 +113,7 @@
       const formatted = settings.typography ? typography(input) : { text: input, changes: [] };
       const sharedGenitive = Array.isArray(sharedData.genitive) ? sharedData.genitive : [];
       const sharedAbbreviations = new Set((Array.isArray(sharedData.abbreviations) ? sharedData.abbreviations : []).map(value => norm(value).toLocaleLowerCase('uk')));
-      const edited = engine.edit(formatted.text, { ...settings, genitiveOverrides: sharedGenitive, known: word => spell.correct(word) });
+      const edited = engine.edit(formatted.text, { ...settings, genitiveOverrides: sharedGenitive, known: word => spell.correct(word), properName });
       // Map earlier typography edits through later word-level replacements so their
       // coordinates refer to the final text shown in the result pane.
       let precedingDelta = 0;
@@ -127,6 +153,10 @@
       function matches(pattern, handle) { for (const match of text.matchAll(pattern)) handle(match); }
       const contiguous = (left, right) => /^[ \t]+$/u.test(text.slice(left.end, right.start));
 
+      // Складене через дефіс слово, відоме словникові цілим («конференц-заля»): його частин окремо не перевіряємо.
+      const hyphenated = [...text.matchAll(/[\p{L}\p{M}'’ʼ]+(?:-[\p{L}\p{M}'’ʼ]+)+/gu)].map(m => ({ start: m.index, end: m.index + m[0].length, value: m[0] }));
+      const knownWhole = word => hyphenated.some(item => word.start >= item.start && word.end <= item.end && accepted(item.value, personal, sharedGenitive));
+
       for (const item of edited.reviews) issue(item.start, item.end, 'rvn', item.message, item.replacements);
       words.forEach((word, index) => {
         if (word.protected || !UK.test(word.value)) return;
@@ -139,7 +169,7 @@
           const alphabet = { a: 'а', c: 'с', e: 'е', i: 'і', o: 'о', p: 'р', x: 'х', y: 'у', A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', I: 'І', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' };
           const repaired = [...word.value].map(c => alphabet[c] || c).join('');
           issue(word.start, word.end, 'spelling', 'У слові змішані латинські та кириличні літери.', accepted(repaired, personal, sharedGenitive) ? [repaired] : [], { word: word.value });
-        } else if (settings.spelling && !personalWord && !accepted(word.value, personal, sharedGenitive) && !(text[word.end] === '.' && (engine.acceptedAbbreviation(word.value + '.') || sharedAbbreviations.has(norm(word.value + '.').toLocaleLowerCase('uk'))))) {
+        } else if (settings.spelling && !personalWord && !accepted(word.value, personal, sharedGenitive) && !knownWhole(word) && !(text[word.end] === '.' && (engine.acceptedAbbreviation(word.value + '.') || sharedAbbreviations.has(norm(word.value + '.').toLocaleLowerCase('uk'))))) {
           issue(word.start, word.end, 'spelling', 'Слово не знайдено в українському словнику та винятках РВН. Перевірте написання; власну назву можна додати до особистого словника.', [], { word: word.value });
         }
         const prev = words[index - 1];
@@ -147,6 +177,9 @@
           issue(prev.start, word.end, 'grammar', 'Можливий випадковий повтор слова. Якщо це навмисне підсилення, залиште його.', [prev.value]);
         }
       });
+
+      if (settings.typography) for (const index of quotePairs(text, ranges).unclear)
+        issue(index, index + 1, 'punctuation', 'Прямі лапки не складаються в однозначні пари. Розставте українські самі: «…», а всередині — „…“.');
 
       if (settings.punctuation) {
         // A comma is suggested, never silently inserted at a conjectured clause boundary.

@@ -169,6 +169,8 @@
       if (!known(between) && after && onlySpaces(between, after) && (formIndex.has(after.lower) || (rules?.adjective(between.value) && dictionary(after)) || inferredForm(after.lower, type, spell))) nounIndex++;
       const target = tokens[nounIndex];
       if (!target || protectedToken(target)) { i = end; continue; }
+      // «Дві майстер-кляси», «п’ять веб-сторінок»: число узгоджується з останньою частиною, а перша може бути незмінна.
+      if (/^-\p{L}/u.test(text.slice(target.end))) { i = end; continue; }
       if (months.has(target.lower) || (/^\d{4}$/u.test(first.value) && Number(first.value) >= 1000 && Number(first.value) <= 2100 && ['рік', 'року', 'році'].includes(target.lower))) { i = end; continue; }
       const candidates = formIndex.get(target.lower);
       const paradigm = !candidates && dictionary(target);
