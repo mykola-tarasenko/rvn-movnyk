@@ -315,6 +315,7 @@
         });
         matches(/(^|[.!?]\s+)([а-яіїєґ][а-яіїєґ’']*)/gu, m => {
           const start = m.index + m[1].length;
+          if (engine.writtenSmall(m[2])) return;
           // Рядок до знака, яким могло закінчитися попереднє речення.
           const before = m[1] ? text.slice(text.lastIndexOf('\n', m.index) + 1, m.index + 1) : '';
           const last = before.slice(-30).match(/(\p{L}+)\.$/u);
