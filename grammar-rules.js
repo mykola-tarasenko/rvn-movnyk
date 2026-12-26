@@ -254,6 +254,7 @@
     // Наказовий спосіб не рахуємо: «синій» — це ще й «синій» від «синіти».
     const notAttribute = (word, text) => RELATIVE.has(word.lower) || NOT_ATTRIBUTES.has(word.lower) || COMPARATIVE.test(word.lower)
       || /(?<!\p{L})по-$/iu.test(text.slice(Math.max(0, word.start - 4), word.start))
+      || (word.lower === 'третій' && /(?<!\p{L})об? $/iu.test(text.slice(Math.max(0, word.start - 4), word.start))) // о третій (годині) лекція
       || bases(word.lower).some(lemma => isVerbLemma(lemma) && TENSES.some(list => list.includes(slot(word.lower, lemma))));
     const participle = word => word.lower === 'незважаючи' || (verbLemmas(word.lower) && ['ga', 'gp'].includes(slot(word.lower, verbLemmas(word.lower)[0])));
 
