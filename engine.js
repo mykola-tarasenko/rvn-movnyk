@@ -10,30 +10,40 @@
   const entries = new Map();
   const ROOTS = [];
 
-  function add(from, to, group, label, review = '') {
-    const key = from.toLocaleLowerCase('uk');
-    if (key !== to.toLocaleLowerCase('uk')) entries.set(key, { to, group, label, review });
+  // Умови запису: review — лише підказка з цим поясненням; capital — тільки з великої літери; near — тільки поруч із
+  // такими словами; before — тільки перед таким продовженням тексту. Для підказки to може мати кілька форм.
+  function add(from, to, group, label, rule = {}) {
+    const key = from.toLocaleLowerCase('uk'), forms = [].concat(to);
+    if (forms.some(form => key !== form.toLocaleLowerCase('uk'))) entries.set(key, { to: forms[0], forms, group, label, ...rule });
   }
-  function stem(from, to, endings, group, label) {
-    for (const ending of endings) add(from + ending, to + ending, group, label);
+  function stem(from, to, endings, group, label, rule) {
+    for (const ending of endings) add(from + ending, to + ending, group, label, rule);
   }
   function pair(from, to, group, label) { add(from, to, group, label); }
   // Корінь РВН діє в кожному слові, яке його містить: у відмінках, похідних і складних словах
   // (плян, плянування, заплянувати, генплян). skip — слова, де ці літери не є коренем
   // (планета, вагітна, кефір); review — похідні, яких путівник не визначає: лише підказка;
-  // other — друге написання, яке дозволяє путівник; note — пояснення до підказки;
+  // place — назва, яку путівник подає прямо (Голляндія): змінюємо й тоді, коли словник знає її лише з великої літери;
+  // quiet — з великої літери це чиєсь ім'я (Варвара, Іслам), тож не підказуємо нічого; other — друге написання, яке дозволяє путівник; note — пояснення до підказки;
   // then — поправка після заміни кореня; back — зворотний шлях до стандартного написання, якщо він не дзеркальний.
   // Повний перелік змін за словником: node scripts/audit-roots.cjs.
   function addRoot(from, to, group, label, rule = {}) { ROOTS.push({ from, to, group, label, start: false, skip: null, review: null, ...rule }); }
   // М'яка група: у «гіперболя», «новеля» міняється не корінь, а закінчення (новели → новелі, новелою → новелею).
   // Родового множини («новель») путівник не подає, тож його лише пропонуємо.
   const SOFT_ENDINGS = { а: 'я', и: 'і', у: 'ю', ою: 'ею', о: 'е', ам: 'ям', ами: 'ями', ах: 'ях' };
-  function soft(noun, prefixes = ['']) {
-    for (const base of prefixes.map(prefix => prefix + noun)) {
-      for (const [from, to] of Object.entries(SOFT_ENDINGS)) add(base + from, base + to, 'loans', 'Запозичення');
-      add(base, base + 'ь', 'loans', 'Запозичення', 'За РВН це слово м’якої групи; родовий множини — на -ь.');
+  const SOFT_PLURAL = { review: 'За РВН це слово м’якої групи; родовий множини — на -ь.' };
+  function soft(noun, prefixes = [''], target = noun) {
+    for (const prefix of prefixes) {
+      for (const [from, to] of Object.entries(SOFT_ENDINGS)) add(prefix + noun + from, prefix + target + to, 'loans', 'Запозичення');
+      add(prefix + noun, prefix + target + 'ь', 'loans', 'Запозичення', SOFT_PLURAL);
     }
   }
+  // «Порталь», «бензоль» — м'яка група чоловічого роду: порталу → порталю, порталом → порталем.
+  const SOFT_MASCULINE = { '': 'ь', у: 'ю', ові: 'еві', ом: 'ем', и: 'і', ам: 'ям', ами: 'ями', ах: 'ях' };
+  function softMasculine(noun, prefixes = [['', '']]) {
+    for (const [from, to] of prefixes) for (const [ending, softEnding] of Object.entries(SOFT_MASCULINE)) add(from + noun + ending, to + noun + softEnding, 'loans', 'Запозичення');
+  }
+  const FEMININE_ENDINGS = ['а', 'и', 'і', 'у', 'ою', 'о', '', 'ам', 'ами', 'ах'], NAME_ENDINGS = ['', 'а', 'у', 'ові', 'ом', 'і', 'е'];
   function derivedLoan(lower) {
     if (lower.startsWith('медіа') && MEDIA_COMPOUND.test(lower.slice('медіа'.length))) return 'медія' + lower.slice('медіа'.length);
     return null;
@@ -52,6 +62,7 @@
     ['аудит', 'авдит', { skip: /саудит/u }], ['аудієнц', 'авдієнц'], ['фаун', 'фавн', { skip: /фаунд/u }], 
     // Перед «е» апострофа немає: пан'європейський → паневропейський.
     ['європ', 'европ', {
+      place: true,
       skip: /європ(?!е[йєїо]|і[йєїю]|(?:|а|и|і|у|ою|о|ам|ами|ах)$)/u, then: [/'(?=европ)/gu, ''],
       back: form => [form.replaceAll('европ', 'європ'), form.replace(/(?<=[бвгґджзклмнпрстфхцчшщ])европ/gu, "'європ")]
     }],
@@ -88,15 +99,34 @@
     ['фламінг', 'флямінґ'], ['циферблат', 'циферблят'], ['балкон', 'балькон'], ['бухгалтер', 'бухгальтер'], ['целюлоз', 'целюльоз'],
     ['алфавіт', 'альфабет', { review: /./u, other: 'алфавит', note: 'Путівник подає обидва написання: «альфабет» і «алфавит». Оберіть одне на весь текст.' }],
     // «Маратон чи марафон?»
-    ['арифмет', 'аритмет'], ['коринф', 'корінт'], ['коринт', 'корінт', { review: /./u }],
-    ['афін', 'атен', { start: true, skip: /^афін(?!ськ|ян|е?ц|(?:а|у|ою|і|о)$)/u, review: /^афін(?:а|у|ою|і|о)$/u }],
+    ['арифмет', 'аритмет'], ['коринф', 'корінт', { place: true }], ['коринт', 'корінт', { review: /./u }],
+    ['афін', 'атен', { start: true, place: true, skip: /^афін(?!ськ|ян|е?ц|(?:а|у|ою|і|о)$)/u, review: /^афін(?:а|у|ою|і|о)$/u }],
     // «H — Г, G — Ґ» та «Европа, Еспанія?». «Гум» — лише ґума й вироби з неї, а не гуманний, гумор чи гумус.
     ['гладіат', 'ґлядіят'], ['грандіоз', 'ґрандіоз'], ['металург', 'металюрґ'], ['енерг', 'енерґ', { skip: /адренерг/u, review: /енерго$|енергодар/u }],
     ['гум', 'ґум', {
       skip: /(?:ар|екс|ін|кушу)гум|гум(?!(?:|а|и|і|у|ою|о|ам|ами|ах|к[аиуо]|кою|кам|ками|ках|ці|ок)$|оч|ов(?!ц)|у[вюєй]|отехн|откан|оподіб|озміш|ометал|оазб|оасф|остріл|іараб|ілак)/u,
       review: /^гум$|дегум|іараб|ілак/u
     }],
-    ['іспан', 'еспан', { skip: /[гр]іспан/u }]
+    ['іспан', 'еспан', { skip: /[гр]іспан/u, place: true }],
+    // Решта слів, прямо названих у тих самих розділах.
+    ['дифірамб', 'дитирамб'], ['ефіоп', 'етіоп', { place: true }], ['фессалі', 'тессалі', { place: true }], ['варфоломіївськ', 'вартоломіївськ', { review: /./u }],
+    ['гауптвахт', 'гавптвахт'], ['глауберов', 'ґлявберов'], ['клаузул', 'клявзул', { review: /./u }], ['клоун', 'кльовн'], ['браунінг', 'бравнінґ'], ['паупер', 'павпер'],
+    ['раут', 'равт', { skip: /інтраут|траут/u }], ['фауст', 'фавст', { review: /./u }],
+    ['аміак', 'амоніяк'], ['аміач', 'амоніяч'], ['амоніак', 'амоніяк'], ['діаграм', 'діяграм', { skip: /медіаграм/u }], ['варіант', 'варіянт'], ['варіаці', 'варіяці'], ['варіат', 'варіят', { review: /./u }],
+    ['гаронн', 'ґаронн', { place: true }], ['гвіне', 'ґвіне', { skip: /гвінет|лінгвіне|логвіне|пінгвіне/u, place: true }], ['геттінген', 'ґеттінґен', { place: true }],
+    ['гранад', 'ґранад', { place: true }], ['чикаг', 'чікаґ', { place: true }], ['чиказ', 'чіказ', { place: true }], ['гнейс', 'ґнайс'],
+    ['аравій', 'арабій', { review: /./u, place: true }], ['вакх', 'бакх', { skip: /вакхаб/u, place: true }], ['фіванськ', 'тебанськ', { review: /./u }],
+    ['алебастр', 'алябастр'],
+    ['варвар', 'барбар', { skip: /варвар(?:ин|ук|юк|о-|ович|івк|івськ|івна)/u, quiet: true }],
+    ['балоту', 'бальоту'], ['локаут', 'льокавт'],
+    ['фланел', 'флянел', { skip: /фланел(?:ь|лю|ей)$/u }], ['галантере', 'ґалянтері'], ['іслам', 'іслям', { skip: /крісл|біслам|ісламабад/u, quiet: true }], ['калабрій', 'калябрій', { place: true }],
+    ['латифунд', 'лятифунд'], ['лафет', 'ляфет'], ['плац', 'пляц', { skip: /плаце|плацкарт/u, review: /плацдарм|плацик/u }], ['скарлатин', 'шкарлятин'], ['шлафрок', 'шляфрок'],
+    ['алгебр', 'альґебр'], ['алкогол', 'алькогол'], ['алхім', 'альхем'], ['гольф', 'ґольф', { skip: /монгольф|гольфстр|гогольф/u, review: /^гольф(?:и|ів|ам|ами|ах|ик.*)$/u }],
+    ['луврськ', 'люврськ', { place: true }], ['нібелунг', 'нібелюнґ', { place: true }], ['целулоїд', 'целюльоїд'], ['целюлоїд', 'целюльоїд'],
+    ['євпатор', 'евпатор', { place: true }],
+    // Наросток -ляндія «і в усіх вивідних словах»: Голляндія, голляндський, голляндець.
+    ...[['гренл', 'ґренл'], ['ґренл', 'ґренл'], ['голл', 'голл'], ['зел', 'зел'], ['ірл', 'ірл'], ['ісл', 'ісл'], ['лапл', 'ляпл'], ['шотл', 'шотл'], ['ютл', 'ютл']]
+      .map(([from, to]) => [from + 'анд', to + 'янд', { skip: /ланд(?!і[яїює]|ськ|[еє]?ць?|к[аиуо]|ок|оч)/u, review: /лапланд/u, place: true }])
   ]) addRoot(from, to, 'loans', 'Запозичення', rule);
   soft('бацил');
   soft('гіпербол');
@@ -104,10 +134,46 @@
   soft('капсул', ['', 'мікро', 'міні', 'радіо']);
   soft('новел', ['', 'відео', 'кіно', 'мікро', 'радіо', 'теле', 'фото']);
   pair('віолончеллю', 'віольончелею', 'loans', 'Запозичення');
-  add('віолончелей', 'віольончель', 'loans', 'Запозичення', 'За РВН це слово м’якої групи; родовий множини — на -ь.');
+  pair('фланеллю', 'флянелею', 'loans', 'Запозичення');
+  pair('вакуоллю', 'вакуолею', 'loans', 'Запозичення');
+  for (const [from, to] of [['віолончелей', 'віольончель'], ['фланелей', 'флянель'], ['вакуолей', 'вакуоль']]) add(from, to, 'loans', 'Запозичення', SOFT_PLURAL);
   stem('Іспані', 'Еспані', ['я', 'ї', 'ю', 'єю', 'є'], 'loans', 'Початкове е');
   stem('Афін', 'Атен', ['', 'и', 'ам', 'ами', 'ах'], 'loans', 'Грецьке θ → т');
-  stem('Коринф', 'Корінт', ['', 'а', 'у', 'ові', 'ом', 'і', 'е'], 'loans', 'Грецьке θ → т');
+  stem('Коринф', 'Корінт', NAME_ENDINGS, 'loans', 'Грецьке θ → т');
+  soft('булл', [''], 'бул');
+  soft('тарантел');
+  soft('целюл');
+  pair('алебастр', 'алябастер', 'loans', 'Запозичення');
+  softMasculine('портал', [['', ''], ['веб', 'веб'], ['відео', 'відео'], ['гео', 'гео'], ['держ', 'держ'], ['зоо', 'зоо'], ['інформ', 'інформ'], ['кіно', 'кіно'], ['медіа', 'медія'], ['суб', 'суб'], ['тур', 'тур']]);
+  softMasculine('п\'єдестал');
+  softMasculine('бензол', ['', 'вініл', 'динітро', 'дихлор', 'етил', 'метил', 'нітро', 'тринітро', 'феніл', 'хлор'].map(prefix => [prefix, prefix]));
+  stem('клауз', 'клявз', FEMININE_ENDINGS, 'loans', 'Запозичення');
+  stem('інфлуенц', 'інфлюенц', ['а', 'и', 'і', 'у', 'ею'], 'loans', 'Запозичення');
+  // «У лузі» — здебільшого луг, а не більярд.
+  stem('луз', 'люз', ['а', 'и', 'у', 'ою', 'ам', 'ами', 'ах'], 'loans', 'Запозичення');
+  pair('соло', 'сольо', 'loans', 'Запозичення');
+  add('лаун', 'лявн', 'loans', 'Запозичення', { before: /^-теніс/iu });
+  add('ла', 'ля', 'loans', 'Запозичення', { before: /^-манш/iu });
+  stem('малаг', 'маляґ', ['а', 'и', 'у', 'ою', 'о'], 'loans', 'Запозичення', { place: true });
+  add('малазі', 'малязі', 'loans', 'Запозичення', { place: true });
+  // Назви й давні постаті, яких сучасники не звуться.
+  for (const [from, to, endings] of [['Борисфен', 'Бористен', NAME_ENDINGS], ['Демосфен', 'Демостен', NAME_ENDINGS], ['Піфагор', 'Пітагор', NAME_ENDINGS], ['Амалфе', 'Амальте', ['я', 'ї', 'ю', 'єю']],
+    ['Вакх', 'Бакх', NAME_ENDINGS], ['Араві', 'Арабі', ['я', 'ї', 'ю', 'єю', 'є']], ['Фів', 'Теб', ['и', '', 'ам', 'ами', 'ах']], ['Локарно', 'Льокарно', ['']], ['Калабрі', 'Калябрі', ['я', 'ї', 'ю', 'єю', 'є']],
+    ['Монблан', 'Мон-Блян', NAME_ENDINGS], ['Лувр', 'Лювр', NAME_ENDINGS], ['Євфрат', 'Ефрат', NAME_ENDINGS], ['Евфрат', 'Ефрат', NAME_ENDINGS]])
+    stem(from, to, endings, 'loans', 'Назва за путівником', { capital: true, place: true });
+  // Так звуться й живі люди, а їхніх імен не змінюємо; для історичних постатей — підказка.
+  const PERSON = { capital: true, review: 'Може бути ім’я чи прізвище живої людини — його не змінюйте. Історичну постать чи назву за путівником пишемо так.' };
+  for (const [from, to, endings] of [['Гюго', 'Гюґо', ['']], ['Гете', 'Ґете', ['']], ['Гріг', 'Ґріґ', NAME_ENDINGS], ['Густав', 'Ґустав', NAME_ENDINGS], ['Гергард', 'Ґергард', NAME_ENDINGS],
+    ['Ламартін', 'Лямартін', NAME_ENDINGS], ['Коломбо', 'Кольомбо', ['']], ['Афон', 'Атос', ['', 'у', 'ом', 'і']], ['Агафангел', 'Агатангел', NAME_ENDINGS],
+    ['Варфоломі', 'Вартоломі', ['й', 'я', 'ю', 'єві', 'єм', 'ї']]]) stem(from, to, endings, 'loans', 'Назва за путівником', PERSON);
+  for (const [from, to] of [['Фекла', 'Текля'], ['Фекли', 'Теклі'], ['Феклі', 'Теклі'], ['Феклу', 'Теклю'], ['Феклою', 'Теклею']]) add(from, to, 'loans', 'Назва за путівником', PERSON);
+  // Омоніми, які розрізняє лише зміст.
+  const LENS = { review: 'Якщо це збільшувальне скло, за путівником — «люпа». Лупа у волоссі лишається лупою.' };
+  stem('луп', 'люп', ['а', 'у', 'ою', 'і', 'ам', 'ами', 'ах'], 'loans', 'Запозичення', LENS);
+  const SCALE = { review: 'Якщо це шкала чи звукоряд, за путівником — «скаля».' };
+  for (const [from, to] of Object.entries(SOFT_ENDINGS)) add('скал' + from, 'скал' + to, 'loans', 'Запозичення', SCALE);
+  add('лаж', 'ляж', 'loans', 'Запозичення', { review: 'Якщо це біржова надвишка курсу, за путівником — «ляж».' });
+  stem('лав', 'ляв', ['а', 'и', 'і', 'у', 'ою'], 'loans', 'Запозичення', { near: /вулкан|магм|виверж|кратер|розпечен|застигл/iu, review: 'Якщо це вулканічна лава, за путівником — «лява». Лава для сидіння лишається лавою.' });
   pair('медіа', 'медія', 'loans', 'Іа → ія в запозиченні');
   stem('інстаграм', 'інстаґрам', HARD_NOUN, 'loans', 'G → ґ у назві соцмережі');
   stem('телеграм', 'телеґрам', ['', 'у', 'ові', 'ом', 'і'], 'loans', 'G → ґ у назві соцмережі');
@@ -115,7 +181,6 @@
   pair('telegram', 'телеґрам', 'loans', 'Передавання назви Telegram');
   pair('тг', 'тґ', 'loans', 'Скорочення «тґ-канал»');
   stem('європ', 'европ', ['', 'а', 'и', 'і', 'у', 'ою', 'о', 'ам', 'ами', 'ах'], 'loans', 'Запозичення');
-  pair('Євфрат', 'Евфрат', 'loans', 'Запозичення');
 
   // За РВН «клас», «зал» і «флот» — жіночого роду (кляса, заля, фльота). Кожна форма має прочитання [відмінок, форма РВН, рід
   // стандартної форми: m — чоловічий, f — «зала», p — множина]. Неоднозначні форми та сполуки з означенням
@@ -131,10 +196,12 @@
     ['флотом', [['ins', 'фльотою']]], ['флоті', [['loc', 'фльоті']]], ['флоти', [['pl', 'фльоти', 'p']]], ['флотів', [['pl', 'фльот', 'p']]],
     ['флотам', [['pl', 'фльотам', 'p']]], ['флотами', [['pl', 'фльотами', 'p']]], ['флотах', [['pl', 'фльотах', 'p']]],
     // Рід той самий, але «віолончель» — і називний, і знахідний, а за РВН це різні форми.
-    ['віолончель', [['nom', 'віольончеля', 'f'], ['acc', 'віольончелю', 'f']]]
+    ['віолончель', [['nom', 'віольончеля', 'f'], ['acc', 'віольончелю', 'f']]], ['фланель', [['nom', 'флянеля', 'f'], ['acc', 'флянелю', 'f']]],
+    ['вакуоль', [['nom', 'вакуоля', 'f'], ['acc', 'вакуолю', 'f']]]
   ]);
   // Основна форма іменника (для підказок) і форма РВН → стандартні: «залю» → «зал», «залу».
-  const SHIFTED_BASES = [['клас', 'кляса'], ['зал', 'заля'], ['флот', 'фльота'], ['віолончель', 'віольончеля']];
+  const SHIFTED_BASES = [['клас', 'кляса'], ['зал', 'заля'], ['флот', 'фльота'], ['віолончель', 'віольончеля'], ['фланель', 'флянеля'], ['вакуоль', 'вакуоля']];
+  const THIRD_DECLENSION = new Set(['віолончель', 'фланель', 'вакуоль']);
   const SHIFTED_SOURCES = new Map();
   // Родовий множини м'якої групи («п'ять заль») сам Мовник не ставить, але це правильна форма.
   SHIFTED_SOURCES.set('заль', ['залів']);
@@ -350,7 +417,7 @@
   }
   // Форма РВН для слова без точного запису: «медіа»-складні слова й корені з ROOTS.
   function rootForm(lower, enabled = {}) {
-    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false, other = null, note = '';
+    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false, other = null, note = '', place = true, quiet = false;
     const labels = form === lower ? [] : ['Іа → ія в медійних складних словах'];
     for (const rule of ROOTS) {
       const status = enabled[rule.group] !== false && form.includes(rule.from) && rootStatus(rule, lower);
@@ -360,9 +427,10 @@
       if (rule.then) form = form.replace(...rule.then);
       review ||= status === 'review';
       note ||= rule.note || '';
+      place &&= Boolean(rule.place); quiet ||= Boolean(rule.quiet);
       labels.push(`${rule.label}: ${rule.from} → ${rule.to}`);
     }
-    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, label: labels.join('; ') };
+    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, place, quiet, label: labels.join('; ') };
   }
   // Путівник: IA — ІЯ, IU — ІЮ («варіянт», «геніяльний»). Самі не виправляємо, але таке написання знаємо.
   const softened = lower => lower.replace(/^медіа/u, 'медія').replace(/іа(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ія').replace(/іу(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ію');
@@ -384,7 +452,7 @@
   }
   // Стандартні форми слова з «кляса» чи «заля»: «кінозалею» → «кінозалом», «конференц-заля» → «конференц-зал».
   function shiftedSources(lower) {
-    const match = lower.match(/^(.*?)((?:кляс|зал|фльот|віольончел)\p{L}*)$/u);
+    const match = lower.match(/^(.*?)((?:кляс|зал|фльот|віольончел|флянел|вакуол)\p{L}*)$/u);
     return match ? (SHIFTED_SOURCES.get(match[2]) || []).map(key => match[1] + key) : [];
   }
   // Рід іменників, які РВН переводить у жіночий: «кляса», «кінозаля», «фльота» — f; для «клас», «зал», «флот» рід не визначаємо,
@@ -482,7 +550,7 @@
     const clause = masculine && relativeClause();
     const homonym = word.lower === 'залом' && head === index && !INSTRUMENTAL_GOVERNORS.has(governor);
     // «Морфлот» — скорочення, а «віолончель» без прийменника може бути й називним, і знахідним.
-    const unsure = homonym || (prefix && key.startsWith('флот')) || (key === 'віолончель' && !ACCUSATIVE_GOVERNORS.has(governor));
+    const unsure = homonym || (prefix && key.startsWith('флот')) || (THIRD_DECLENSION.has(key) && !ACCUSATIVE_GOVERNORS.has(governor));
     if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !unsure && !clause) return { to: readings[0][1] };
     const base = SHIFTED_BASES.find(([from]) => key.startsWith(from));
     const first = agree.length ? agree[0] : index, last = clause ? Math.max(...Object.keys(clause[0]).map(Number)) : agreeAfter.length ? agreeAfter.at(-1) : index;
@@ -498,7 +566,7 @@
       }
       return result;
     };
-    const message = (key === 'віолончель' ? 'За РВН це слово першої відміни: «віольончеля», «віольончелю». ' : `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `)
+    const message = (THIRD_DECLENSION.has(key) ? `За РВН це слово першої відміни: ${SHIFTED.get(key).map(([, form]) => `«${form}»`).join(', ')}. ` : `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `)
       + (homonym ? 'Але «залом» — ще й окреме слово (залом криги). ' : '')
       + (agree.length || agreeAfter.length || clause ? 'Разом з іменником змінюємо й узгоджені слова. '
         : nominative ? 'Якщо в реченні є присудок чоловічого роду («був», «готовий»), узгодьте й його. ' : '')
@@ -525,11 +593,13 @@
       out[index] = word.value;
       if (word.protected) return;
       const sentenceStart = index === 0 || /[.!?…\n]/u.test(text.slice(words[index - 1].end, word.start));
-      const rule = entries.get(word.lower);
+      const entry = entries.get(word.lower);
+      const rule = entry && (!entry.capital || word.value[0] !== word.value[0].toLocaleLowerCase('uk')) && (!entry.before || entry.before.test(text.slice(word.end)))
+        && (!entry.near || entry.near.test(text.slice(Math.max(0, word.start - 80), word.end + 80))) && entry;
       const isTelegram = word.lower.startsWith('телеграм') || word.lower === 'telegram';
       const isTgChannel = word.lower === 'тг' && text.slice(word.end, words[index + 1]?.start) === '-' && words[index + 1]?.lower.startsWith('канал');
       if (rule) {
-        if (enabled[rule.group] && rule.review) hints[index] = { to: [rule.to], message: rule.review };
+        if (enabled[rule.group] && rule.review) hints[index] = { to: rule.forms, message: rule.review };
         else if (enabled[rule.group] && (!isTelegram || socialPlatformContext(words, index, text)) && (word.lower !== 'тг' || isTgChannel)) {
           replacement = caseLike(word.value, rule.to); label = rule.label;
         }
@@ -543,8 +613,9 @@
         // Слово, яке словник знає лише з великої літери, — власна назва: тільки підказка.
         const common = derived && known(word.lower), name = derived && !common && known(word.value.replace(/[’ʼ]/g, "'"));
         if (common || name) {
-          if (common && !derived.review && !properName(word.value, sentenceStart)) { replacement = caseLike(word.value, derived.to); label = derived.label; }
-          else hints[index] = { to: derived.options, message: derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
+          const proper = properName(word.value, sentenceStart);
+          if (!derived.review && (derived.place || (common && !proper))) { replacement = caseLike(word.value, derived.to); label = derived.label; }
+          else if (!derived.quiet || (common && !proper)) hints[index] = { to: derived.options, message: derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
         }
       }
       const overrides = enabled.genitiveOverrides || [];
@@ -575,8 +646,11 @@
     return { text: output + text.slice(cursor), changes, reviews };
   }
 
-  const accepted = new Set([...entries.values()].map(entry => entry.to.toLocaleLowerCase('uk')));
+  const accepted = new Set([...entries.values()].flatMap(entry => entry.forms.map(form => form.toLocaleLowerCase('uk'))));
   for (const form of SHIFTED_SOURCES.keys()) accepted.add(form);
+  // Слова путівника, яких Мовник не ставить: «одеколон» дозволено й так, Бетлегем — лише американський.
+  for (const word of ('одекольонь одекольоню одекольонем одекольоні фабльо гобі гінтерланд гінтерланду гінтерландом бетлегем бетлегему бетлегемом бетлегемі ' +
+    'ля-манш ля-маншу ля-маншем ля-манші ля-маншський').split(' ')) accepted.add(word);
   for (const word of shared.words) accepted.add(word.toLocaleLowerCase('uk'));
   const abbreviations = new Set(shared.abbreviations.map(word => word.toLocaleLowerCase('uk')));
   const api = { edit, tokenize, protectedRanges, genitiveForm, genitiveContext, caseLike, rootForm, standardForms, shiftedSources, shiftedGender,
