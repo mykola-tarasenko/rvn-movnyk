@@ -63,6 +63,20 @@
     [/^/u, /^(?:як|де|куди|звідки|чому|навіщо|скільки|наскільки|хто|кого|кому|ким|коли)$/u, /^\s*,/u]
   ];
 
+  // Зворотна помилка: -и в давальному, місцевому чи множині («в области», «наші можливости»). Відмінок доводить лише слово, що стоїть
+  // поруч: прийменник, числівник, означення; між ними можуть бути хіба «його», «лише» тощо. Цифра не доводить: «розділ 2 повісти».
+  const LOCATIVE = wordSet('у в на при по'), ACCUSATIVE = wordSet('про через'), BETWEEN = wordSet('його її їх дуже надто лише тільки навіть саме');
+  const DATIVE = wordSet('завдяки всупереч наперекір назустріч сприяти сприяє сприяють сприяв сприяла сприяння запобігти запобігає запобігати запобігання присвячений присвячена');
+  const PLURAL_BEFORE = wordSet('наші ваші їхні мої твої свої ці ті всі усі такі деякі інші инші різні дві три чотири обидві');
+  const FEMININE_OBLIQUE = wordSet('цій тій моїй твоїй своїй нашій вашій всій усій самій одній');
+  // «У хаті, повній радости», «люди, гідні чести»: ці означення самі керують родовим.
+  const RULES_GENITIVE = /^(?:не)?(?:с?повн|(?:с|пере|ви|на)повнен|гідн|достойн|варт|позбавлен|спрагл|певн|[ву]певнен|свідом)/u;
+  // Инше означення в множині певне лише біля слів, звичних у множині: «широкі можливости», але «відповідальні области» — це люди.
+  const OFTEN_PLURAL = /^(?:(?:(?:не)?можлив|здібн|потужн|цінн|особлив|відом|домовлен|нов|розбіжн|властив|суперечн|закономірн|складн|(?:не)?приємн|відмінн|неточн)ости|повісти)$/u;
+  // «Усі участи не брали», «у смерти свої закони» — тут родовий можливий.
+  const DENIED = /^(?:\s+\p{L}+){0,3}\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|досить)(?!\p{L})/u;
+  const OWNED = /^\s+(?:не\s+)?(?:є|немає|нема|був|була|було|були|буде|будуть|сво\p{L}+|власн\p{L}+)(?!\p{L})/u;
+
   // Лайливі й образливі основи: перевірка ці слова знає, але варіянтом заміни їх не пропонуємо ніколи.
   const RUDE = new RegExp('^(?:(?:в|від|за|на|об|обі|о|під|по|попід|про|роз|у|чорно)?(?:с?курв|сра[клнтч]|сця|сцик|бзді|дроч|трах(?:ат|ан|н)|перд[іну]|жоп|какат|пісят)|' +
     '(?:по-)?(?:с?кацап|жид(?!ач|ич))|гівн|гімно$|гімню|гімнян|муда[кц]|мудил|підар|педераст|хохо?л$|хохля|шльондр|шлю[хш]|повія$|лярв|мінет|дебіл|кретин|ідіот|(?:напів)?з?бидл|' +
@@ -121,6 +135,39 @@
         if (correct(modern)) return true;
       }
       return false;
+    }
+
+    // Форма на -и там, де родового бути не може: пояснення й заміни або null, коли певности немає.
+    function notGenitive(words, index, text, sharedGenitive) {
+      const word = words[index], { lower, value } = word, modern = lower.slice(0, -1) + 'і', rest = text.slice(word.end);
+      if (!/и$/u.test(lower) || engine.genitiveForm(modern, sharedGenitive) !== lower || !correct(modern)) return null;
+      const like = [...words.slice(0, index), { ...word, lower: modern }, ...words.slice(index + 1)];
+      if (engine.genitiveContext(like, index, text).kind !== 'other') return null;
+      const fix = (message, ...singular) => ({ message: message + ' -и має лише родовий однини.', forms: [value.slice(0, -1) + 'і', ...singular].map(form => isUpper(value) ? form.toLocaleUpperCase('uk') : form) });
+      const plural = () => DENIED.test(rest) ? null : fix('Тут множина, а в ній закінчення -і.'), oblique = () => fix('Давальний і місцевий відмінки мають закінчення -і.');
+      // «Критерій», «рівні» (рівень), «молоді» (молодь) — іменники; дієслово («повній!») не заважає.
+      const isNoun = lemma => spell.kinds(lemma).some(kind => ['m', 'f', 'n', 'plural'].includes(kind));
+      const adjective = item => spell.bases(item.lower).some(lemma => spell.kinds(lemma).includes('adjective')) && (/ій$/u.test(item.lower) || !spell.bases(item.lower).some(isNoun));
+      const joined = i => i >= 0 && !words[i].protected && /^[ \t]+[«„]?$/u.test(text.slice(words[i].end, words[i + 1].start));
+      // «Дві пасти», «добрі вісти» — ще й множина від «паста», «віст».
+      const twin = spell.bases(lower).some(lemma => !/ь$/u.test(lemma) && isNoun(lemma));
+      let many = false;
+      for (let i = index - 1; joined(i); i--) {
+        const { lower: before } = words[i];
+        if (BETWEEN.has(before)) continue;
+        if (FEMININE_OBLIQUE.has(before) || (/ій$/u.test(before) && adjective(words[i]))) return RULES_GENITIVE.test(before) && !(joined(i - 1) && LOCATIVE.has(words[i - 1].lower)) ? null : oblique();
+        if (twin && value !== 'Руси') return null;
+        if (LOCATIVE.has(before)) return many || (['у', 'в'].includes(before) && OWNED.test(rest)) ? null : oblique();
+        if (DATIVE.has(before)) return many ? null : oblique();
+        // «Про смерти» — або «смерті», або «смерть».
+        if (ACCUSATIVE.has(before)) return fix(`Після «${before}» — знахідний відмінок: у множині закінчення -і, в однині закінчення немає.`,
+          ...(many ? [] : /ости$/u.test(lower) ? [value.slice(0, -4) + 'ість'] : /ти$/u.test(lower) ? [value.slice(0, -1) + 'ь'] : []));
+        if (PLURAL_BEFORE.has(before)) return plural();
+        if (!/і$/u.test(before) || !adjective(words[i]) || RULES_GENITIVE.test(before)) return null;
+        if (OFTEN_PLURAL.test(lower)) return plural();
+        many = true;
+      }
+      return null;
     }
 
     // Прямі лапки замінюємо лише в рядку, де всі вони складаються в пари без вкладення: перед лівою й після правої немає
@@ -386,6 +433,12 @@
 
       if (settings.numerals) numerals.check(text, ranges, (start, end, reason, replacements) =>
         issue(start, end, 'number', reason, replacements.map(value => engine.caseLike(text.slice(start, end), value))), spell, rules);
+
+      if (settings.ending) words.forEach((word, index) => {
+        const found = !word.protected && notGenitive(words, index, text, sharedGenitive);
+        // Правило числівників могло вже сказати те саме: «3 области» → «області».
+        if (found && !issues.some(item => item.type === 'number' && item.start <= word.start && item.end >= word.end)) issue(word.start, word.end, 'case', found.message, found.forms);
+      });
 
       if (settings.grammar) {
         const phrases = [
