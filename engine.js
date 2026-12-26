@@ -10,7 +10,7 @@
   const entries = new Map();
   const ROOTS = [];
 
-  // Умови запису: review — лише підказка з цим поясненням; capital — тільки з великої літери; near — тільки поруч із
+  // Умови запису: review — лише підказка з цим поясненням; capital — тільки з великої літери; small — тільки з малої; near — тільки поруч із
   // такими словами; before — тільки перед таким продовженням тексту. Для підказки to може мати кілька форм.
   function add(from, to, group, label, rule = {}) {
     const key = from.toLocaleLowerCase('uk'), forms = [].concat(to);
@@ -110,7 +110,7 @@
     ['іспан', 'еспан', { skip: /[гр]іспан/u, place: true }],
     // Решта слів, прямо названих у тих самих розділах.
     ['дифірамб', 'дитирамб'], ['ефіоп', 'етіоп', { place: true }], ['фессалі', 'тессалі', { place: true }], ['варфоломіївськ', 'вартоломіївськ', { review: /./u }],
-    ['гауптвахт', 'гавптвахт'], ['глауберов', 'ґлявберов'], ['клаузул', 'клявзул', { review: /./u }], ['клоун', 'кльовн'], ['браунінг', 'бравнінґ'], ['паупер', 'павпер'],
+    ['гауптвахт', 'гавптвахт'], ['глауберов', 'ґлявберов', { skip: /глауберові$/u }], ['клоун', 'кльовн'], ['браунінг', 'бравнінґ'], ['паупер', 'павпер'],
     ['раут', 'равт', { skip: /інтраут|траут/u }], ['фауст', 'фавст', { review: /./u }],
     ['аміак', 'амоніяк'], ['аміач', 'амоніяч'], ['амоніак', 'амоніяк'], ['діаграм', 'діяграм', { skip: /медіаграм/u }], ['варіант', 'варіянт'], ['варіаці', 'варіяці'], ['варіат', 'варіят', { review: /./u }],
     ['гаронн', 'ґаронн', { place: true }], ['гвіне', 'ґвіне', { skip: /гвінет|лінгвіне|логвіне|пінгвіне/u, place: true }], ['геттінген', 'ґеттінґен', { place: true }],
@@ -137,9 +137,9 @@
   pair('фланеллю', 'флянелею', 'loans', 'Запозичення');
   pair('вакуоллю', 'вакуолею', 'loans', 'Запозичення');
   for (const [from, to] of [['віолончелей', 'віольончель'], ['фланелей', 'флянель'], ['вакуолей', 'вакуоль']]) add(from, to, 'loans', 'Запозичення', SOFT_PLURAL);
-  stem('Іспані', 'Еспані', ['я', 'ї', 'ю', 'єю', 'є'], 'loans', 'Початкове е');
-  stem('Афін', 'Атен', ['', 'и', 'ам', 'ами', 'ах'], 'loans', 'Грецьке θ → т');
-  stem('Коринф', 'Корінт', NAME_ENDINGS, 'loans', 'Грецьке θ → т');
+  stem('Іспані', 'Еспані', ['я', 'ї', 'ю', 'єю', 'є'], 'loans', 'Початкове е', { place: true });
+  stem('Афін', 'Атен', ['', 'и', 'ам', 'ами', 'ах'], 'loans', 'Грецьке θ → т', { place: true });
+  stem('Коринф', 'Корінт', NAME_ENDINGS, 'loans', 'Грецьке θ → т', { place: true });
   soft('булл', [''], 'бул');
   soft('тарантел');
   soft('целюл');
@@ -170,7 +170,7 @@
   // Омоніми, які розрізняє лише зміст.
   const LENS = { review: 'Якщо це збільшувальне скло, за путівником — «люпа». Лупа у волоссі лишається лупою.' };
   stem('луп', 'люп', ['а', 'у', 'ою', 'і', 'ам', 'ами', 'ах'], 'loans', 'Запозичення', LENS);
-  const SCALE = { review: 'Якщо це шкала чи звукоряд, за путівником — «скаля».' };
+  const SCALE = { small: true, review: 'Якщо це шкала чи звукоряд, за путівником — «скаля».' };
   for (const [from, to] of Object.entries(SOFT_ENDINGS)) add('скал' + from, 'скал' + to, 'loans', 'Запозичення', SCALE);
   add('лаж', 'ляж', 'loans', 'Запозичення', { review: 'Якщо це біржова надвишка курсу, за путівником — «ляж».' });
   stem('лав', 'ляв', ['а', 'и', 'і', 'у', 'ою'], 'loans', 'Запозичення', { near: /вулкан|магм|виверж|кратер|розпечен|застигл/iu, review: 'Якщо це вулканічна лава, за путівником — «лява». Лава для сидіння лишається лавою.' });
@@ -180,7 +180,7 @@
   pair('instagram', 'інстаґрам', 'loans', 'Передавання назви Instagram');
   pair('telegram', 'телеґрам', 'loans', 'Передавання назви Telegram');
   pair('тг', 'тґ', 'loans', 'Скорочення «тґ-канал»');
-  stem('європ', 'европ', ['', 'а', 'и', 'і', 'у', 'ою', 'о', 'ам', 'ами', 'ах'], 'loans', 'Запозичення');
+  stem('європ', 'европ', FEMININE_ENDINGS, 'loans', 'Запозичення', { place: true });
 
   // За РВН «клас», «зал» і «флот» — жіночого роду (кляса, заля, фльота). Кожна форма має прочитання [відмінок, форма РВН, рід
   // стандартної форми: m — чоловічий, f — «зала», p — множина]. Неоднозначні форми та сполуки з означенням
@@ -417,7 +417,7 @@
   }
   // Форма РВН для слова без точного запису: «медіа»-складні слова й корені з ROOTS.
   function rootForm(lower, enabled = {}) {
-    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false, other = null, note = '', place = true, quiet = false;
+    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false, other = null, note = '', place = true, quiet = false, initial = true;
     const labels = form === lower ? [] : ['Іа → ія в медійних складних словах'];
     for (const rule of ROOTS) {
       const status = enabled[rule.group] !== false && form.includes(rule.from) && rootStatus(rule, lower);
@@ -427,10 +427,10 @@
       if (rule.then) form = form.replace(...rule.then);
       review ||= status === 'review';
       note ||= rule.note || '';
-      place &&= Boolean(rule.place); quiet ||= Boolean(rule.quiet);
+      place &&= Boolean(rule.place); initial &&= rule.group === 'initial'; quiet ||= Boolean(rule.quiet);
       labels.push(`${rule.label}: ${rule.from} → ${rule.to}`);
     }
-    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, place, quiet, label: labels.join('; ') };
+    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, place, quiet, initial, label: labels.join('; ') };
   }
   // Путівник: IA — ІЯ, IU — ІЮ («варіянт», «геніяльний»). Самі не виправляємо, але таке написання знаємо.
   const softened = lower => lower.replace(/^медіа/u, 'медія').replace(/іа(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ія').replace(/іу(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ію');
@@ -579,33 +579,59 @@
         return { first: index, last: index, replacements: [...new Set(readings.map(([, form]) => caseLike(word.value, form)))] };
       } } };
   }
+  // Назви в лапках: «Флакон», «Війна і мир» — з великої літери, до шести слів, без розділових знаків усередині. Пряма мова
+  // («План готовий», — сказав він; він сказав: «План готовий») і звичайний текст із малої літери — не назви.
+  function quotedNames(text) {
+    return [...text.matchAll(/«([^«»\n]*)»|„([^„“”\n]*)[“”]|"([^"\n]*)"/gu)].filter(match => {
+      const inside = match[1] ?? match[2] ?? match[3], size = (inside.match(WORDS) || []).length;
+      if (!/^\s*\p{Lu}/u.test(inside) || size > 6 || /[.!?…,;:]/u.test(inside)) return false;
+      return size === 1 || !(/:\s*$/u.test(text.slice(0, match.index)) || /^,\s*[—–]/u.test(text.slice(match.index + match[0].length)));
+    }).map(match => ({ start: match.index, end: match.index + match[0].length }));
+  }
+  const isTitleCase = value => value[0] !== value[0].toLocaleLowerCase('uk') && (value.length === 1 || value !== value.toLocaleUpperCase('uk'));
+  // Крапка після ініціяла чи скорочення речення не закінчує: «О. Лагуна», «м. Гранада».
+  const SHORTENED = /(?<!\p{L})(?:\p{Lu}|м|с|п|пп|о|р|св|гр|ім|вул|просп|пров|бул|пл|обл|смт|тов|проф|доц|акад|див)$/u;
+  function startsSentence(words, index, text) {
+    if (index === 0) return true;
+    const gap = text.slice(words[index - 1].end, words[index].start);
+    return /[.!?…\n:]/u.test(gap) && !(/^\.\s*$/u.test(gap) && SHORTENED.test(words[index - 1].value));
+  }
   function edit(text, options = {}) {
     const enabled = { initial: true, loans: true, ending: true, euphony: true, ...options };
     // known перевіряє стандартне слово за словником: власні назви та друкарські помилки не змінюємо.
     const known = options.known ? word => options.known(word) || (/ости$/u.test(word) && options.known(word.slice(0, -1) + 'і')) : () => true;
     // properName(слово, чи воно на початку речення) — власна назва, що збігається зі звичайним словом (село Гвардійське).
     const properName = options.properName || (() => false);
-    const words = tokenize(text);
+    const words = tokenize(text), names = quotedNames(text);
+    const inName = word => names.some(name => word.start >= name.start && word.end <= name.end);
+    // Прізвища й назви не змінюємо: велика літера всередині речення («Олена Лагуна», «партія План») або назва в лапках.
+    const NAME = 'Можлива назва чи прізвище, а їх не виправляємо. Якщо це звичайне слово, замініть.';
     const changes = [], reviews = [], pending = [], out = [], labels = [], hints = [], starts = [];
     // Спершу корені й відмінки, а тоді милозвучність: вона залежить від уже виправлених сусідніх слів.
     words.forEach((word, index) => {
       let replacement = word.value, label = '';
       out[index] = word.value;
       if (word.protected) return;
-      const sentenceStart = index === 0 || /[.!?…\n]/u.test(text.slice(words[index - 1].end, word.start));
+      const named = inName(word);
+      // Ціле речення в лапках теж починається з великої літери: Вона гукнула «План готовий!».
+      const sentenceStart = startsSentence(words, index, text) || (!named && /[«„“"]\s*$/u.test(text.slice(words[index - 1].end, word.start)));
+      const nameLike = named || (isTitleCase(word.value) && !sentenceStart);
       const entry = entries.get(word.lower);
-      const rule = entry && (!entry.capital || word.value[0] !== word.value[0].toLocaleLowerCase('uk')) && (!entry.before || entry.before.test(text.slice(word.end)))
+      const isCapital = word.value[0] !== word.value[0].toLocaleLowerCase('uk');
+      const rule = entry && (!entry.capital || isCapital) && (!entry.small || !isCapital) && (!entry.before || entry.before.test(text.slice(word.end)))
         && (!entry.near || entry.near.test(text.slice(Math.max(0, word.start - 80), word.end + 80))) && entry;
       const isTelegram = word.lower.startsWith('телеграм') || word.lower === 'telegram';
       const isTgChannel = word.lower === 'тг' && text.slice(word.end, words[index + 1]?.start) === '-' && words[index + 1]?.lower.startsWith('канал');
       if (rule) {
-        if (enabled[rule.group] && rule.review) hints[index] = { to: rule.forms, message: rule.review };
+        const social = isTelegram || /^(?:інстаграм|instagram)/u.test(word.lower);
+        if (enabled[rule.group] && !rule.review && !social && (named || (nameLike && !rule.place && rule.group === 'loans'))) hints[index] = { to: rule.forms, message: NAME };
+        else if (enabled[rule.group] && rule.review) hints[index] = { to: rule.forms, message: rule.review };
         else if (enabled[rule.group] && (!isTelegram || socialPlatformContext(words, index, text)) && (word.lower !== 'тг' || isTgChannel)) {
           replacement = caseLike(word.value, rule.to); label = rule.label;
         }
       } else if (shiftedParts(word.lower)) {
         const shifted = enabled.loans && shiftedNoun(words, index, text, out, shiftedParts(word.lower));
-        if (shifted?.to && properName(word.value, sentenceStart)) hints[index] = { to: [shifted.to], message: `Можлива власна назва, а назв не виправляємо. Якщо це звичайне слово, за РВН воно пишеться «${shifted.to}».` };
+        if (shifted?.to && (nameLike || properName(word.value, sentenceStart))) hints[index] = { to: [shifted.to], message: NAME };
         else if (shifted?.to) { replacement = caseLike(word.value, shifted.to); label = 'Запозичення: жіночий рід за РВН'; }
         else if (shifted?.review) pending.push(shifted.review);
       } else {
@@ -613,14 +639,16 @@
         // Слово, яке словник знає лише з великої літери, — власна назва: тільки підказка.
         const common = derived && known(word.lower), name = derived && !common && known(word.value.replace(/[’ʼ]/g, "'"));
         if (common || name) {
-          const proper = properName(word.value, sentenceStart);
-          if (!derived.review && (derived.place || (common && !proper))) { replacement = caseLike(word.value, derived.to); label = derived.label; }
-          else if (!derived.quiet || (common && !proper)) hints[index] = { to: derived.options, message: derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
+          // Іслама й Варвару не чіпаємо й на початку речення.
+          const proper = properName(word.value, sentenceStart && !derived.quiet, words[index + 1] && /^[ \t]+$/u.test(text.slice(word.end, words[index + 1].start)) ? words[index + 1].value : '');
+          const likeName = named || (!derived.place && (proper || (nameLike && !derived.initial)));
+          if (!derived.review && !likeName && (common || derived.place)) { replacement = caseLike(word.value, derived.to); label = derived.label; }
+          else if (!derived.quiet || !likeName) hints[index] = { to: derived.options, message: likeName && !derived.review ? NAME : derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
         }
       }
       const overrides = enabled.genitiveOverrides || [];
       // «Для Кості» — ім'я Костя, а не кість.
-      const genitive = enabled.ending && word.value !== 'Кості' && genitiveForm(replacement.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'"), overrides);
+      const genitive = enabled.ending && !named && word.value !== 'Кості' && genitiveForm(replacement.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'"), overrides);
       if (genitive) {
         const context = genitiveContext(words, index, text);
         if (context.kind === 'genitive') { replacement = caseLike(word.value, genitive); label = label ? label + '; ' + context.reason : context.reason; }
@@ -631,7 +659,8 @@
     words.forEach((word, index) => {
       output += text.slice(cursor, word.start);
       const start = starts[index] = output.length;
-      const candidate = enabled.euphony && !word.protected && out[index] === word.value && euphony(word, words, index, text, out);
+      // «Війна і мир» — назва, тож сполучник і прийменник у ній лишаємо.
+      const candidate = enabled.euphony && !word.protected && !inName(word) && out[index] === word.value && euphony(word, words, index, text, out);
       if (candidate) { out[index] = caseLike(word.value, candidate); labels[index] = 'Милозвучність'; }
       if (out[index] !== word.value) changes.push({ from: word.value, to: out[index], rule: labels[index], start, end: start + out[index].length });
       if (hints[index]) reviews.push({ start, end: start + out[index].length, from: out[index], replacements: hints[index].to.map(form => caseLike(word.value, form)), message: hints[index].message });

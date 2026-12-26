@@ -20,8 +20,11 @@
     // Власна назва, що збігається зі звичайним словом: село Гвардійське, газета «Марафон». На початку речення велика
     // літера нічого не каже, тож назвою вважаємо лише слово, якого немає серед звичайних основ (Гвардійське, але не Марафон).
     const capitalized = word => word[0] !== word[0].toLocaleLowerCase('uk');
-    function properName(word, sentenceStart) {
+    // «Лагуна Олена», «Балон Іван»: далі ім'я в називному відмінку (словник знає його лише з великої літери).
+    const isNameLemma = word => capitalized(word) && spell.bases(norm(word)).includes(norm(word)) && !spell.bases(norm(word).toLocaleLowerCase('uk')).length;
+    function properName(word, sentenceStart, next = '') {
       const names = capitalized(word) ? spell.bases(norm(word)).filter(capitalized) : [];
+      if (sentenceStart && next && capitalized(word) && isNameLemma(next)) return true;
       return names.length > 0 && !(sentenceStart && names.every(name => spell.bases(name.toLocaleLowerCase('uk')).includes(name.toLocaleLowerCase('uk'))));
     }
     function accepted(word, personal, sharedGenitive = []) {
