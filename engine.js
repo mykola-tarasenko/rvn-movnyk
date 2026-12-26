@@ -70,7 +70,7 @@
     ['матеріал', 'матеріял'], ['тріум', 'тріюм', { skip: /(?<!з)атріум/u }], ['радіус', 'радіюс'], ['консиліум', 'консиліюм'],
     ['медіум', 'медіюм', { review: /ремедіум/u }], ['медіал', 'медіял'], ['діалект', 'діялект'], ['спеціал', 'спеціял'], ['соціал', 'соціял'],
     ['мініатюр', 'мініятюр'], ['паліатив', 'паліятив'], ['меморіал', 'меморіял'], ['ініціатив', 'ініціятив'],
-    ['агент', 'аґент'], ['агенц', 'аґенц', { skip: /карфагенц/u }], ['агроном', 'аґроном'], ['диригент', 'дириґент'], ['лінгвіст', 'лінґвіст'],
+    ['агент', 'аґент', { skip: /екстрагент/u }], ['агенц', 'аґенц', { skip: /карфагенц/u }], ['агроном', 'аґроном'], ['диригент', 'дириґент'], ['лінгвіст', 'лінґвіст'],
     ['агіт', 'аґіт', { skip: /вагіт|пагіт|фагіт|сагіт|ютагіт/u }], ['мігр', 'міґр', { skip: /мігрен/u, review: /мігрів/u }],
     ['гвард', 'ґвард', { skip: /гвардіол|гвардьол/u }], ['гірлянд', 'ґірлянд'], ['гарант', 'ґарант'], ['елегант', 'елеґант'], ['інтеліген', 'інтеліґен'],
     ['плантац', 'плянтац', { skip: /трансплант|імплант|експлант|реплант/u }], ['плантатор', 'плянтатор'],
@@ -212,25 +212,30 @@
   const INSTRUMENTAL_GOVERNORS = new Set('за над під перед поза понад між поміж з із зі'.split(' '));
   const CASE_NAMES = { nom: 'називний', acc: 'знахідний', gen: 'родовий', dat: 'давальний', ins: 'орудний', loc: 'місцевий', pl: 'множина', adj: 'прикметник' };
   const ACCUSATIVE_GOVERNORS = new Set('у в на за через про крізь під понад поза'.split(' '));
-  const DATIVE_GOVERNORS = new Set('завдяки всупереч наперекір назустріч'.split(' '));
+  const DATIVE_GOVERNORS = new Set('завдяки всупереч наперекір назустріч по'.split(' '));
   const FEMININE = {
     nom: [['ій', 'я'], ['ий', 'а']], acc: [['ій', 'ю'], ['ий', 'у']], gen: [['ього', 'ьої'], ['ого', 'ої']],
-    dat: [['ьому', 'ій'], ['ому', 'ій']], ins: [['їм', null], ['ім', 'ьою'], ['им', 'ою']], loc: [['ьому', 'ій'], ['ому', 'ій'], ['ім', 'ій']]
+    dat: [['ьому', 'ій'], ['ому', 'ій']], ins: [['їм', null], ['ім', 'ьою'], ['им', 'ою']], loc: [['ьому', 'ій'], ['ому', 'ій'], ['ім', 'ій']],
+    // Кілька означень в однині при множині: «учні десятого й одинадцятого класів» → «десятої й одинадцятої кляс».
+    pl: [['ього', 'ьої'], ['ого', 'ої'], ['ьому', 'ій'], ['ому', 'ій'], ['ій', 'я'], ['ий', 'а']]
   };
   const PRONOUNS = new Map(Object.entries({
     цей: ['ця', 'цю'], той: ['та', 'ту'], мій: ['моя', 'мою'], твій: ['твоя', 'твою'], свій: ['своя', 'свою'], наш: ['наша', 'нашу'],
-    ваш: ['ваша', 'вашу'], весь: ['вся', 'всю'], увесь: ['уся', 'усю'], один: ['одна', 'одну'], кожен: ['кожна', 'кожну']
+    ваш: ['ваша', 'вашу'], весь: ['вся', 'всю'], увесь: ['уся', 'усю'], один: ['одна', 'одну'], кожен: ['кожна', 'кожну'],
+    жоден: ['жодна', 'жодну'], чий: ['чия', 'чию'], сам: ['сама', 'саму'], повен: ['повна', 'повну']
   }));
+  // Відмінок видно з закінчення (OBLIQUE_CASES); «го», «му», «м» — нарощення порядкових: 5-го, 7-му.
   const OBLIQUE_PRONOUNS = new Map(Object.entries({
     цього: 'цієї', того: 'тієї', мого: 'моєї', твого: 'твоєї', свого: 'своєї', всього: 'всієї', усього: 'усієї', одного: 'однієї',
-    цьому: 'цій', моєму: 'моїй', твоєму: 'твоїй', своєму: 'своїй', всьому: 'всій', усьому: 'усій', одному: 'одній',
-    цим: 'цією', тим: 'тією', одним: 'однією', моїм: 'моєю', твоїм: 'твоєю', своїм: 'своєю'
+    цьому: 'цій', моєму: 'моїй', твоєму: 'твоїй', своєму: 'своїй', всьому: 'всій', усьому: 'усій', одному: 'одній', тому: 'тій', якому: 'якій',
+    цим: 'цією', тим: 'тією', всім: 'всією', усім: 'усією', одним: 'однією', моїм: 'моєю', твоїм: 'твоєю', своїм: 'своєю', го: 'ї', му: 'й', м: 'ю'
   }));
+  const OBLIQUE_CASES = [[/го$/u, ['gen', 'pl']], [/му$/u, ['dat', 'loc', 'pl']], [/м$/u, ['ins']]];
   // Відносний займенник після іменника: «до залу, який ремонтують» → «до залі, яку ремонтують». «Який» — називний або знахідний.
   const RELATIVE = new Map(['як', 'котр'].flatMap(stem => [[stem + 'ий', [stem + 'а', stem + 'у']], [stem + 'ого', [stem + 'ої']], [stem + 'ому', [stem + 'ій']], [stem + 'им', [stem + 'ою']], [stem + 'ім', [stem + 'ій']]]));
   const RELATIVE_PREPOSITIONS = new Set('в у на з із зі до від для про за під над при без через між перед по біля навколо щодо'.split(' '));
   const NOT_MODIFIERS = new Set('тому чому кому ньому ним нім їм всім усім якому якім'.split(' '));
-  const TRANSPARENT = new Set(['його', 'її', 'їх']);
+  const TRANSPARENT = new Set(['його', 'її', 'їх', 'ж', 'же']);
   const COUNTED = new Map([['два', 'дві'], ['обидва', 'обидві'], ['півтора', 'півтори']]);
   // Злиті складні слова: «спортзал», «майстерклас». Перелік перших частин закритий, бо закінчення
   // -зала/-зали мають і дієслова (сказала, сказали), а -зал — «вокзал», «футзал». Скорочення з «флот»
@@ -262,10 +267,17 @@
     'доблест пошест нечист кист п\'яст снаст жерст напівшерст повст склоповст паперт водоверт коловерт круговерт крутоверт потерт дерт півсмерт зненавист самоненавист').split(' ')) GENITIVE.set(stem + 'і', stem + 'и');
   for (const [from, to] of shared.genitive) GENITIVE.set(from, to);
   const GENITIVE_GOVERNORS = new Set(('до без від для з із зі після серед проти уподовж упродовж впродовж протягом біля коло навколо довкола поблизу крім окрім замість заради задля внаслідок унаслідок посеред щодо стосовно немає нема бракує забракло достатньо досить мало багато потребує потребують потребуємо потребував потребувала потребувати вимагає вимагають вимагати досяг досягла досягти досягнути уникати уникає уникнути позбутися позбувся позбулася дотримуватися дотримується дотримуються стосується стосуються').split(' '));
+  // «День» і «дня» керують родовим лише в назвах свят і роковин; «сьогоднішній день», «того дня» — обставина.
+  const DAY_OF = /^(?:(?:незалежн|соборн|гідн|єдн|писемн|державн|солідарн|свідом)ості|пам'яті|осені|любові|смерті)$/u;
   const GENITIVE_HEADS = new Set(('рівень рівня рівнем почуття брак браку вияв вияву символ символом стан стану день дня питання показник показника ознака ознаки джерело втрата втрати збереження захист захисту досягнення розвиток розвитку обмеження позбавлення наявність відсутність доказ докази прояв прояву').split(' '));
   for (const form of ['відсутності', 'відсутности', 'наявності', 'наявности', 'нестача', 'нестачі', 'нестачу', 'почуттям', 'почуттів', 'відчуття', 'відчуттям', 'вияви', 'виявів', 'станом']) GENITIVE_HEADS.add(form);
   const OBLIQUE_GOVERNORS = new Set(('в у на при по завдяки всупереч наперекір радіти радіє раділи радіємо сприяти сприяє сприяють сприяв сприяла сприяння запобігти запобігає запобігати запобігання завадити перешкоджати перешкодити допомогли допомагає допомагати допомогти присвятили присвятити присвячений присвячена вірити віримо служити завдячувати').split(' '));
   const MODIFIERS = new Set(('її його їх дуже надто такої такої-то моєї твоєї своєї нашої вашої цієї тієї жодної будь-якої всієї усякої').split(' '));
+  // Слова, звичні в множині. Через сполучник чи після загального іменника це здебільшого називний або знахідний множини:
+  // «скарги від громадян і відомості», «з цього питання відомості надамо». Певний родовий — лише після слів, що керують усім переліком.
+  const OFTEN_PLURAL = new Set('можливості відомості домовленості цінності особливості потужності здібності розбіжності новості властивості суперечності відмінності неточності закономірності спеціальності спеціяльності складності неприємності'.split(' '));
+  const SHARED_GOVERNORS = new Set('без немає нема не бракує забракло потребує потребують потребуємо потребувати вимагає вимагають вимагати брак браку відсутність відсутності відсутности нестача нестачі нестачу'.split(' '));
+  const LOOSE_HEADS = new Set('питання розвитку обмеження захист захисту втрати'.split(' '));
   // Означення жіночого роду на -ої, -єї доводить родовий («Одеської области», «цієї участи»). Не означення: «свої можливості»,
   // «герої області» — множина, а «якої» може належати до попереднього речення («держава, до складу якої області увійшли»).
   const FEMININE_GENITIVE = /(?:ої|єї)$/u;
@@ -279,28 +291,38 @@
       'голова голови очільник очільника очільниця очільниці чверть третина третини третину половина половини половину більшість частина частину решта решту').split(' '))]
   ];
   // Іменники, що часто вживаються в множині: «Наступного дня області підписали», «свої можливості», «про особливості».
-  const PLURAL_PRONE = /(?:област|пристраст|страст|снаст|напаст|кист|почест|повіст|віст|чверт|можливост|здібност|потужност|особистост|відомост|цінност|якост|властивост|особливост|новост|місцевост|спеціальност|спеціяльност|неприємност|приємност|суперечност|закономірност|слабкост|радост|вартост|швидкост|ємност|спільност|національност|народност|індивідуальност|послідовност|(?<!не)залежност|складност|труднощ|потребност|реальност|діяльност|чисельност|кількост|відмінност|схожост|випадковост|несправност|неточност|можност|посадовост|солодкост|цікавост|мудрост|дрібност|делікатност|тонкост)і$/u;
+  const PLURAL_PRONE = /(?:област|пристраст|страст|снаст|напаст|кист|почест|повіст|віст|чверт|можливост|здібност|потужност|особистост|відомост|цінност|якост|властивост|особливост|новост|місцевост|спеціальност|спеціяльност|неприємност|приємност|суперечност|закономірност|слабкост|радост|вартост|швидкост|ємност|спільност|національност|народност|індивідуальност|послідовност|(?<!не)залежност|складност|труднощ|потребност|реальност|діяльност|чисельност|кількост|відмінност|схожост|випадковост|домовленост|розбіжност|несправност|неточност|можност|посадовост|солодкост|цікавост|мудрост|дрібност|делікатност|тонкост)і$/u;
   const PLURAL_VERB = /(?<!\p{L})\p{L}+(?:ли|лися|лись|уть|ють|уться|ються|ать|ять|аться|яться)(?!\p{L})/u;
   const PLURAL_GOVERNORS = new Set('потребують вимагають дотримуються стосуються мають'.split(' '));
   // Після них форма на -і — знахідний множини, а після числівника й означення на -і — називний: «про можливості», «три області», «ці області».
-  const PLURAL_BEFORE = /^(?:про|через|крізь|попри|понад|під|за|дві|три|чотири|обидві|ці|ті|усі|всі|які|деякі|самі|інші|мої|твої|свої|наші|ваші|їхні|\p{L}+(?:[сцз]ьк|[бвгґдзклмнпрстфхцчшщ]н|ов|ев|лив|ш|ч)і)$/u;
+  const PLURAL_BEFORE = /^(?:про|через|крізь|попри|понад|під|за|дві|три|чотири|обидві|ці|ті|усі|всі|які|деякі|самі|інші|мої|твої|свої|наші|ваші|їхні|\p{L}+(?:[сцз]ьк|[бвгґдзклмнпрстфхцчшщ]н|ов|ев|лив|ш|ч|[кгхґ])і|це)$/u;
+  // Перед словом, звичним у множині, означення на -льні, -ені, -ані теж вказує на множину: «спільні цінності», «обмежені можливості».
+  const PLURAL_ADJECTIVE = /[ьеєа]ні$/u;
   const VERBAL = /(?:ти|тися|ть|ться|ли|лися|ла|лася|ло|лося|ав|яв|ив|ув|мо|мося|те|еш|єш|иш|ує|ює|ає|яє|іє)$/u;
   const LACKING = /^\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|вистачало|досить|мало|багато)(?!\p{L})/u;
-  // -ості тут не від -ість: множина прикметників та іменників (прості люди, гості, довгохвості).
-  const NOT_ABSTRACT = /^(?:\p{L}*(?:прості|хвості)|(?:кіно)?гості|шості|дев'яності|холості|корості|безості|(?:без|грубо|сухо|худо)кості)$/u;
+  // -ості тут не від -ість: множина прикметників та іменників (прості люди, гості, довгохвості) і місцевий чоловічого роду (у пості, на мості).
+  const NOT_ABSTRACT = /^(?:\p{L}*(?:прості|хвості)|(?:кіно)?гості|(?:аван|блок|еко|ре|спец|фор)?пості|(?:по|радіо|теле)?мості|(?:з|на|пере|під|при|роз)?рості|голокості|хості|тості|компості|шості|дев'яності|холості|корості|безості|(?:без|грубо|сухо|худо)кості)$/u;
   // «Крім того, …» — вставний вислів, а не початок переліку в родовому.
-  const NOT_LISTED = new Set('того цього чого кого нього неї них нас вас мене тебе себе'.split(' '));
+  // «До речі», «без сумніву», «для початку» — теж.
+  const NOT_LISTED = new Set('речі сумніву перебільшення початку того цього чого кого нього неї них нас вас мене тебе себе'.split(' '));
   const LIST_CONTINUES = /^\s*(?:[,.;:!?…)»]|$|(?:і|й|та|чи|або)\s)/u;
+  // Сталі сполуки, у яких «і», «у» не чергуються; місце сполучника чи прийменника — будь-яке («освіти і науки», «у справах»).
+  const STEADY = shared.steady.map(phrase => phrase.split(' '));
   const VOWEL = /[аеєиіїоуюя]$/u;
   const FIRST_VOWEL = /^[аеєиіїоуюя]/u;
 
+  const isUpper = char => char === char.toLocaleUpperCase('uk') && char !== char.toLocaleLowerCase('uk');
+  const isCaps = value => value.length > 1 && value === value.toLocaleUpperCase('uk') && value !== value.toLocaleLowerCase('uk');
   function caseLike(original, replacement) {
     if (original.includes('’')) replacement = replacement.replace(/['ʼ]/g, '’');
     else if (original.includes('ʼ')) replacement = replacement.replace(/['’]/g, 'ʼ');
     if (original.length > 1 && original === original.toLocaleUpperCase('uk')) return replacement.toLocaleUpperCase('uk');
-    const upper = char => char === char.toLocaleUpperCase('uk') && char !== char.toLocaleLowerCase('uk');
-    // Змішаний регістр (ЄвроПравда) переносимо посимвольно, якщо довжина не змінилася.
-    if (original.length === replacement.length && [...original.slice(1)].some(upper)) return [...replacement].map((char, i) => upper(original[i]) ? char.toLocaleUpperCase('uk') : char).join('');
+    // Змішаний регістр (ЄвроПравда) переносимо посимвольно, а доданий м'який знак беремо в регістрі попередньої літери (ШАБЛОНи → ШАБЛЬОНи).
+    if ([...original.slice(1)].some(isUpper)) {
+      const source = [];
+      for (let i = 0, k = 0; i < replacement.length; i++) source.push(replacement.length > original.length && replacement[i] === 'ь' && original[k] !== 'ь' ? Math.max(0, k - 1) : k++);
+      if (source.at(-1) === original.length - 1) return [...replacement].map((char, i) => isUpper(original[source[i]]) ? char.toLocaleUpperCase('uk') : char).join('');
+    }
     if (original[0] === original[0].toLocaleUpperCase('uk')) return replacement[0].toLocaleUpperCase('uk') + replacement.slice(1);
     return replacement;
   }
@@ -360,32 +382,51 @@
     if (/\d[ \t]*$/u.test(text.slice(0, words[index].start))) return plural;
     let j = index - 1;
     for (; j >= Math.max(0, index - 7); j--) {
-      const prev = words[j], gap = text.slice(prev.end, words[j + 1].start), before = words[j - 1]?.lower;
-      if (prev.protected || /[.!?;:\n—–]/u.test(gap)) break;
-      if (PHRASE_GOVERNORS.has(before + ' ' + prev.lower) && !/,/u.test(gap)) return { kind: 'genitive', reason: `Родовий відмінок після «${before} ${prev.value}».` };
+      const prev = words[j], gap = text.slice(prev.end, words[j + 1].start), before = words[j - 1]?.lower, comma = /,/u.test(gap);
+      // Крапка, тире, дужка, «→», «/» тощо — межа: слово перед ними вже не керує.
+      if (prev.protected || /\n|[^\s\d,«»„“”"'’%)*_~-]/u.test(gap)) break;
+      if (PHRASE_GOVERNORS.has(before + ' ' + prev.lower) && !comma) return { kind: 'genitive', by: prev.lower, reason: `Родовий відмінок після «${before} ${prev.value}».` };
+      if (prev.lower === 'за' && lower === 'можливості') {
+        // «За можливости приходьте», але «дякуємо за можливості», «за можливості, які дає громада».
+        const opening = j === 0 || /[^ \t]/u.test(text.slice(words[j - 1].end, prev.start));
+        if (/^\s*,?\s*(?:як|що|котр|де|для)/u.test(rest)) return plural;
+        if (!opening) return /^\s*(?:[.;!?…]|$)/u.test(rest) && !/(?:дяк|вдячн)\p{L}*[^.!?\n]*$/iu.test(text.slice(Math.max(0, prev.start - 120), prev.start)) ? ambiguous : plural;
+      }
       if (prev.lower === 'за' && ['відсутності', 'наявності', 'можливості', 'необхідності', 'участі'].includes(lower)) return { kind: 'genitive', reason: 'Родовий у сполуці «за наявности / відсутности / можливости / участи».' };
-      if (FEMININE_GENITIVE.test(prev.lower) && !NOT_FEMININE.test(prev.lower) && !(j === index - 1 && /,/u.test(gap))) return { kind: 'genitive', reason: 'Узгоджене означення на -ої / -єї вказує на родовий відмінок.' };
+      if (FEMININE_GENITIVE.test(prev.lower) && !NOT_FEMININE.test(prev.lower) && !(j === index - 1 && comma)) return { kind: 'genitive', reason: 'Узгоджене означення на -ої / -єї вказує на родовий відмінок.' };
       if (OBLIQUE_GOVERNORS.has(prev.lower)) return { kind: 'other', reason: `«${prev.value}» вказує на давальний або місцевий відмінок.` };
-      if (GENITIVE_GOVERNORS.has(prev.lower)) return pluralProne && PLURAL_GOVERNORS.has(prev.lower) ? ambiguous : { kind: 'genitive', reason: `Родовий відмінок після «${prev.value}».` };
-      if (GENITIVE_HEADS.has(prev.lower) || HEADS_FOR.some(([noun, heads]) => noun.test(lower) && heads.has(prev.lower)))
-        return maybeSubject || /,/u.test(gap) ? ambiguous : { kind: 'genitive', reason: `Залежне слово після «${prev.value}» відповідає на питання «чого?».` };
-      if (['було', 'буде', 'вистачає', 'вистачило', 'має', 'мають', 'мав', 'мала'].includes(prev.lower) && before === 'не') return pluralProne && prev.lower === 'мають' ? ambiguous : { kind: 'genitive', reason: `Родовий відмінок при запереченні «не ${prev.value}».` };
+      // «Місто мало можливості зберегти…» — «мало» від «мати».
+      if (prev.lower === 'мало' && !comma && pluralProne && /ти(?:ся|сь)?$/u.test(words[index + 1]?.lower || '')) return /[оея]$/u.test(before || '') ? plural : ambiguous;
+      // Кома відділяє від керівного слова нову частину речення: «Грошей немає, можливості є».
+      if (!comma && GENITIVE_GOVERNORS.has(prev.lower)) return pluralProne && PLURAL_GOVERNORS.has(prev.lower) ? ambiguous : { kind: 'genitive', by: prev.lower, reason: `Родовий відмінок після «${prev.value}».` };
+      if (GENITIVE_HEADS.has(prev.lower) || HEADS_FOR.some(([noun, heads]) => noun.test(lower) && heads.has(prev.lower))) {
+        const day = ['день', 'дня'].includes(prev.lower), loose = day ? !DAY_OF.test(lower) : LOOSE_HEADS.has(prev.lower) && OFTEN_PLURAL.has(lower);
+        // «Того дня», «на сьогоднішній день», «з цього питання» — обставина, а далі вже инше.
+        if (loose && pluralProne && !comma && /(?:ого|ій|ий|один)$/u.test(before || '')) return plural;
+        return maybeSubject || loose || comma ? ambiguous : { kind: 'genitive', by: prev.lower, reason: `Залежне слово після «${prev.value}» відповідає на питання «чого?».` };
+      }
+      if (['було', 'буде', 'вистачає', 'вистачило', 'має', 'мають', 'мав', 'мала'].includes(prev.lower) && !comma && before === 'не') return pluralProne && prev.lower === 'мають' ? ambiguous : { kind: 'genitive', by: 'не', reason: `Родовий відмінок при запереченні «не ${prev.value}».` };
       if (MODIFIERS.has(prev.lower)) continue;
+      // «У визвольному русі» — це рух, а не Русь.
+      if (lower === 'русі' && /ому$/u.test(prev.lower)) return { kind: 'other', reason: 'Означення на -ому вказує на місцевий відмінок.' };
       if (/ій$/u.test(prev.lower)) return { kind: 'other', reason: 'Означення на -ій підказує давальний або місцевий відмінок.' };
       if (/(?:ого|ього)$/u.test(prev.lower) && lower === 'імені') return { kind: 'genitive', reason: 'Узгоджене означення на -ого вказує на родовий відмінок.' };
-      if (depth < 3 && (['і', 'й', 'та', 'ні'].includes(prev.lower) || /,/u.test(gap))) {
+      if (depth < 3 && (['і', 'й', 'та', 'ні'].includes(prev.lower) || comma)) {
         const n = ['і', 'й', 'та', 'ні'].includes(prev.lower) ? j - 1 : j;
         // Після коми може починатися нова частина речення: «Для людей, можливості яких обмежені…».
         const listed = n >= 0 && !NOT_LISTED.has(words[n].lower) && !maybeSubject
           && (!/,/u.test(text.slice(words[n].end, words[j + 1].start)) || LIST_CONTINUES.test(rest));
         if (listed) {
           const inherited = genitiveContext(words, n, text, depth + 1);
-          if (inherited.kind === 'genitive') return { kind: 'genitive', reason: 'Родовий відмінок в однорідному переліку зі спільним керуванням.' };
+          if (inherited.kind === 'genitive') return OFTEN_PLURAL.has(lower) && !SHARED_GOVERNORS.has(inherited.by) ? ambiguous
+            : { kind: 'genitive', by: inherited.by, reason: 'Родовий відмінок в однорідному переліку зі спільним керуванням.' };
           if (inherited.kind === 'other') return inherited;
         }
+        // Кома без переліку — початок нової частини: «До речі, можливості, про які ми писали…». «Без довіри, щирості, відкритості нічого не вийде» — перелік.
+        else if (comma && n === j && pluralProne && !(genitiveForm(prev.lower) && genitiveContext(words, j, text, depth + 1).kind === 'genitive')) return LACKING.test(rest) ? ambiguous : plural;
       }
       if (prev.lower === 'ні') continue;
-      if (PLURAL_BEFORE.test(prev.lower) || (pluralProne && VERBAL.test(prev.lower) && before !== 'не')) return plural;
+      if (PLURAL_BEFORE.test(prev.lower) || (pluralProne && (PLURAL_ADJECTIVE.test(prev.lower) || (VERBAL.test(prev.lower) && before !== 'не')))) return plural;
       return ambiguous;
     }
     // На початку речення форма на -і — здебільшого підмет: «Можливості зросли», «Області отримали кошти».
@@ -393,23 +434,44 @@
   }
   // out — виправлені слова: ліворуч остаточні («у школу й у кімнату», а не «й в кімнату»), праворуч — ще без
   // милозвучности («мама й Европа»). Инакше повторна перевірка тексту давала б нові зміни.
-  function euphony(word, words, index, text, out) {
+  function euphony(word, words, index, text, out, known) {
     const lower = word.lower;
     if (!['у', 'в', 'і', 'й', 'з'].includes(lower)) return null;
+    // Не слово, а назва літери чи закінчення: «і», 5-В, 10-й.
+    if (/[\d‑-]/u.test(text[word.start - 1] || '') || (/[«„“"']/u.test(text[word.start - 1] || '') && /[»“”"']/u.test(text[word.end] || ''))) return null;
     const written = i => words[i] && { ...words[i], lower: out[i].toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'") };
     const next = written(index + 1);
     const plain = (left, right) => !right.protected && /^[а-яіїєґ]/u.test(right.lower) && !/[^\s«»„“”"']/u.test(text.slice(left.end, right.start));
     if (!next || !plain(word, next)) return null;
-    const prev = words[index - 1];
-    const before = prev && !/[,.!?;:\n—–]/u.test(text.slice(prev.end, word.start)) ? out[index - 1].toLocaleLowerCase('uk') : '';
+    const prev = words[index - 1], gap = text.slice(prev?.end || 0, word.start);
+    // Абревіятура (СБУ, РВН), а не слово, набране великими: читаємо її за назвами літер, тож правопис тут мовчить.
+    const acronym = value => isCaps(value) && value.length < 6 && !known(value.toLocaleLowerCase('uk')) && !known(value[0] + value.slice(1).toLocaleLowerCase('uk'));
+    const loud = item => Boolean(item) && isCaps(item.value) && !acronym(item.value);
+    // Велика літера посеред речення — «Микола І», «вітамін В», «плян Б», — якщо все довкола не набрано великими. Римське число («у ХХ столітті») теж.
+    const letter = k => k > 0 && words[k]?.value.length === 1 && isUpper(words[k].value) && text[words[k].end] !== '.' && /^[^\S\n]*[,;/]?[^\S\n]*$/u.test(text.slice(words[k - 1].end, words[k].start)) && !loud(words[k - 1]) && !loud(words[k + 1]);
+    if ([index - 1, index, index + 1].some(letter) || /^[ІХ]{2,}$/u.test(words[index + 1].value)) return null;
+    if (STEADY.some(phrase => phrase.some((part, at) => part === lower && phrase.every((item, k) => words[index - at + k]?.lower === item)))) return null;
+    if (lower === 'і' && /^\s+т\.\s*(?:ін|д|п)\./u.test(text.slice(word.end, word.end + 12))) return null;
+    // «В в Одесі» — повтор: його покаже окрема підказка.
+    const twin = item => ['у', 'в'].includes(lower) && ['у', 'в'].includes(item?.lower);
+    if (twin(next) || (twin(prev) && /^[ \t]+$/u.test(gap))) return null;
+    // Число читаємо словом, якого тут не видно («о 18 у бібліотеці»). «Захід 2026. У Києві» і «1) У Києві» — початок речення.
+    const number = /\d[^.!?…\n]*$/u.test(gap) && !(isUpper(word.value) && /\)\s*$/u.test(gap));
+    if (number && lower !== 'з') return null;
+    // Будь-який знак, крім лапок, — пауза (before = ''). Після абревіятури, латиниці, числа й «р.» вимова невідома (before = null).
+    const year = prev?.lower === 'р' && /^\.[^\S\n]+$/u.test(gap) && word.value === lower;
+    const before = year || number ? null : !prev || /[^\s«»„“”"'*_~]/u.test(gap) ? ''
+      : acronym(prev.value) || /[a-z]$/iu.test(out[index - 1]) ? null : out[index - 1].toLocaleLowerCase('uk').replace(/\u0301/gu, '');
+    if (acronym(words[index + 1].value) && (lower === 'з' || (['у', 'в'].includes(lower) && /^[лмнрсф]/u.test(next.lower)))) return null;
     if (lower === 'з') {
       if (/^(?:[сзшжщ][бвгґджзклмнпрстфхцчшщ]|мною|льв)/u.test(next.lower)) return 'зі';
       // Між приголосними перед свистячим чи шиплячим — «із»: «пішов із сестрою», «брат із Чернігова».
       return before && !VOWEL.test(before) && !['й', 'і'].includes(before) && /^[зсцчшщж][аеєиіїоуюя]/u.test(next.lower) ? 'із' : null;
     }
     if (lower === 'у' || lower === 'в') {
-      if (/^(?:в|ф|св|хв|тв|льв)/u.test(next.lower)) return 'у';
+      if (/^(?:[вф]|[зсдтгх]в|льв)/u.test(next.lower)) return 'у';
       if (FIRST_VOWEL.test(next.lower)) return 'в';
+      if (before === null) return null;
       return before && VOWEL.test(before) ? 'в' : 'у';
     }
     // Повторювані сполучники та частки («і мама, і тато») зберігаємо, але лише в межах речення.
@@ -419,15 +481,32 @@
     // Перед «в» + голосний прийменник лишається «в», тож сполучник — «і»: «мама і в Одесі».
     const after = written(index + 2);
     if (['в', 'у'].includes(next.lower) && after && plain(next, after) && FIRST_VOWEL.test(after.lower)) return 'і';
+    if (before === null) return null;
     return before && VOWEL.test(before) ? 'й' : 'і';
   }
+  // Телеграм чи телеграма (депеша)? true — соцмережа, 'maybe' — лише підказка, false — не чіпати.
+  const SOCIAL_WORDS = new RegExp('^(?:(?:соцмереж|месенджер|дописувач|підписни[кц]|підписк|чатик|інстаґрам|інстаграм)\\p{L}*|підписок|сториз|(?:канал|чат|бот|допис|директ)(?:|а|у|ові|ом|і|и|ів|ам|ами|ах)|підпи[сш]\\p{L}*с[яь])$', 'u');
+  const COUNTED_BEFORE = /^(?:багато|мало|кілька|декілька|скільки|стільки|кількасот|безліч|чимало|решта|стос|сотн[яіюь]|сотень|тисяч[аіу]?|десят(?:ок|ки|ків)|сто|двісті|(?:три|чотири)ста|п'ять|шість|сім|вісім|дев'ять|десять|сорок|дев'яносто|[\p{L}']+(?:дцять|десят|сот))$/u;
   function socialPlatformContext(words, index, text) {
-    const word = words[index];
-    if (['телеграм', 'telegram'].includes(word.lower) && words[index - 1]?.lower !== 'багато') return true;
+    const word = words[index], gap = text.slice(words[index - 1]?.end || 0, word.start);
+    // «Сто телеграм», «5 телеграм» — родовий множини від «телеграма».
+    if (word.lower === 'телеграм') return !(/\d\s*$/u.test(gap) || (/^\s+$/u.test(gap) && COUNTED_BEFORE.test(words[index - 1]?.lower || '')));
+    if (word.lower === 'telegram') return true;
     const nearby = words.slice(Math.max(0, index - 5), index + 6)
       .filter(item => !/[.!?;\n]/u.test(text.slice(Math.min(item.end, word.end), Math.max(item.start, word.start))));
-    return nearby.some(item => /^(?:соцмереж|месенджер|канал|чат|бот|допис|сториз|підпис|директ|інстаґрам|інстаграм)/u.test(item.lower))
-      || (word.value[0] === word.value[0].toLocaleUpperCase('uk') && word.value[0] !== word.value[0].toLocaleLowerCase('uk'));
+    if (nearby.some(item => SOCIAL_WORDS.test(item.lower))) return true;
+    // На початку речення велика літера нічого не каже: «Телеграму від Юрія Липи отримали вранці».
+    return isUpper(word.value[0]) && (startsSentence(words, index, text) ? 'maybe' : true);
+  }
+  // Instagram і Telegram латинкою — частина англійського тексту чи назви: «an Instagram page», «Telegram Premium», «Instagram, Inc.».
+  function latinName(words, index, text) {
+    const word = words[index], next = words[index + 1], prev = words[index - 1];
+    if (!/^[a-z]+$/u.test(word.lower)) return false;
+    const latin = item => item && /^[a-z]/iu.test(item.value);
+    const after = next ? text.slice(word.end, next.start) : '', near = latin(next) && /^[ \t]+$/u.test(after);
+    const line = text.slice(text.lastIndexOf('\n', word.start - 1) + 1).split('\n', 1)[0];
+    return !/[а-яіїєґ]/iu.test(line) || (near && isUpper(next.value[0])) || (near && latin(prev) && /^[ \t]+$/u.test(text.slice(prev.end, word.start)))
+      || (/^,?[ \t]+$/u.test(after) && /^(?:inc|llc|ltd)$/u.test(next.lower));
   }
   function rootStatus(rule, lower) {
     if (rule.start ? !lower.startsWith(rule.from) : !lower.includes(rule.from)) return null;
@@ -484,20 +563,24 @@
   }
   function feminine(lower, grammaticalCase) {
     if (PRONOUNS.has(lower)) return { nom: PRONOUNS.get(lower)[0], acc: PRONOUNS.get(lower)[1] }[grammaticalCase] || null;
-    if (OBLIQUE_PRONOUNS.has(lower)) return OBLIQUE_PRONOUNS.get(lower);
+    if (OBLIQUE_PRONOUNS.has(lower)) return OBLIQUE_CASES.find(([ending]) => ending.test(lower))[1].includes(grammaticalCase) ? OBLIQUE_PRONOUNS.get(lower) : null;
     const ending = (FEMININE[grammaticalCase] || []).find(([from]) => lower.endsWith(from));
     return ending && ending[1] ? lower.slice(0, -ending[0].length) + ending[1] : null;
   }
-  const masculineModifier = lower => PRONOUNS.has(lower) || OBLIQUE_PRONOUNS.has(lower)
-    || (lower.length > 3 && !NOT_MODIFIERS.has(lower) && /(?:ий|ій|ого|ього|ому|ьому|им|ім)$/u.test(lower));
+  const masculineModifier = lower => !NOT_MODIFIERS.has(lower) && (PRONOUNS.has(lower) || (lower.length > 2 && OBLIQUE_PRONOUNS.has(lower))
+    || (lower.length > 3 && /(?:ий|ій|ого|ього|ому|ьому|им|ім)$/u.test(lower)));
   function shiftedParts(lower) {
     if (SHIFTED.has(lower)) return { prefix: '', key: lower };
     const match = shiftedCompound(lower);
     return match && SHIFTED.has(match[2]) ? { prefix: match[1], key: match[2] } : null;
   }
   // Дієслово перед іменником у множині, інфінітиві чи 1–2 особі вимагає додатка (знахідний): «провели майстер-клас».
-  // Після іменника — множина чи безособова форма: «Зал прикрасили», «Зал прикрашено».
-  const OBJECT_VERB = /^(?!(?:були|стали)$)\p{L}{2,}(?:ли|ти|мо|те|ють|ять)$/u, OBJECT_VERB_AFTER = /\p{L}{2,}(?:ли|но|то|ють|ять)$/u;
+  // Після іменника — множина чи безособова форма: «Зал прикрасили», «Зал прикрашено». Прислівники («активно», «просто») сюди не входять.
+  const NOT_VERBS = String.raw`(?!(?:були|стали|коли|інколи|инколи|ніколи|відколи|доколи|проте|зате|поти|доти|рано|зарано|погано|багато|забагато|свято|п'ять|дев'ять|[\p{L}']*(?:дцять|десять))$)[\p{L}']{2,}`;
+  const OBJECT_VERB = new RegExp(`^${NOT_VERBS}(?:ли|ти|мо|те|ють|ять)$`, 'u'), OBJECT_VERB_AFTER = new RegExp(`^${NOT_VERBS}(?:ли|[аяеєіи]но|[аяиіоу]то|ють|ять)$`, 'u');
+  // Ці дієслова додатка не мають, тож «зал» біля них — лише підмет: «Клас працював», «Відбувся майстер-клас».
+  const INTRANSITIVE = /^(?:тривав|стояв|зник|існував|працював|запрацював|діяв|мовчав|гудів|аплодував|.*с[яь]|(?!знайшов$).*йшов)$/u;
+  const ADJECTIVE = /\p{L}{2,}(?:ий|ій)$/u;
   function shiftedNoun(words, index, text, out, { prefix, key }) {
     const word = words[index];
     const gapAfter = k => text.slice(words[k].end, words[k + 1].start);
@@ -515,18 +598,25 @@
     // «майстер-клас»: перша частина через дефіс не є означенням, шукаємо далі ліворуч.
     const head = index > 0 && gapAfter(index - 1) === '-' ? index - 1 : index;
     const modifiers = [];
-    let governor = null, governorIndex = -1, sentenceStart = false, j = head - 1;
-    for (; j >= 0 && head - j <= 5; j--) {
-      const gap = gapAfter(j);
-      if (words[j].protected || !/^[\s\d]*$/u.test(gap)) { sentenceStart = /[.!?…\n]/u.test(gap); break; }
-      const lower = words[j].lower;
-      if (TRANSPARENT.has(lower)) continue;
-      if (!masculineModifier(lower)) { governor = lower; governorIndex = j; break; }
-      modifiers.unshift(j);
+    let readings = SHIFTED.get(key).map(([grammaticalCase, form, gender]) => [grammaticalCase, prefix + form, gender]);
+    const plural = readings.every(([, , gender]) => gender === 'p');
+    // «5-го класу», «у нашому 7-Б класі»: нарощення числівника — теж означення, а літера класу — ні.
+    const numbered = k => /\d-$/u.test(text.slice(Math.max(0, words[k].start - 2), words[k].start));
+    const locative = k => ['тому', 'якому'].includes(words[k].lower) && /і$/u.test(key) && k > 0 && spaced(k - 1) && ['у', 'в', 'на', 'при'].includes(words[k - 1].lower);
+    const whole = k => ['всім', 'усім'].includes(words[k].lower) && /ом$/u.test(key);
+    const attribute = k => numbered(k) ? words[k].lower.length < 3 && OBLIQUE_PRONOUNS.has(words[k].lower)
+      : (masculineModifier(words[k].lower) || locative(k) || whole(k)) && readings.some(([own]) => feminine(words[k].lower, own));
+    let governor = null, governorIndex = -1, sentenceStart = false, ordinal = false, j = head - 1;
+    for (; j >= 0 && head - j <= 7; j--) {
+      const gap = gapAfter(j), lower = words[j].lower, next = modifiers[0] === j + 1;
+      if (words[j].protected || !(/^(?:\s|\d|(?<=\d)[–-])*$/u.test(gap) || (next && /^,[ \t]+$/u.test(gap) && attribute(j)))) { sentenceStart = /[.!?…\n]/u.test(gap); break; }
+      if (TRANSPARENT.has(lower) || (next && j > 0 && ['і', 'й', 'та'].includes(lower) && spaced(j - 1) && attribute(j - 1)) || (plural && /[иі]м$/u.test(lower))) continue;
+      if (attribute(j)) modifiers.unshift(j);
+      else if (numbered(j)) ordinal ||= /^(?:й|ий|ій)$/u.test(lower);
+      else { governor = lower; governorIndex = j; break; }
     }
     if (j < 0) sentenceStart = true;
-    let readings = SHIFTED.get(key).map(([grammaticalCase, form, gender]) => [grammaticalCase, prefix + form, gender]);
-    if (modifiers.length) readings = readings.filter(([, , gender = 'm']) => gender === 'm');
+    if (modifiers.length && !plural) readings = readings.filter(([, , gender = 'm']) => gender === 'm');
     // Числівник може стояти перед прикметниками множини: «два нові класи», «півтора залу».
     let counted = head - 1;
     while (counted >= 0 && spaced(counted) && /\p{L}{2,}(?:і|ї|их|іх)$/u.test(words[counted].lower) && !COUNTED.has(words[counted].lower)) counted--;
@@ -535,14 +625,16 @@
     const predicate = [];
     let k = index;
     if (spaced(k) && words[k + 1].lower === 'не' && spaced(k + 1)) k++;
-    if (spaced(k) && /^\p{L}{3,}о$/u.test(words[k + 1].lower) && spaced(k + 1) && feminineVerb(words[k + 2].lower)) k++;
+    if (spaced(k) && /^\p{L}{3,}о$/u.test(words[k + 1].lower) && spaced(k + 1) && (feminineVerb(words[k + 2].lower) || ADJECTIVE.test(words[k + 2].lower))) k++;
     const verb = spaced(k) && feminineVerb(words[k + 1].lower);
-    const objectAfter = !verb && spaced(k) && OBJECT_VERB_AFTER.test(words[k + 1].lower);
+    // «Зал відкрито щодня» — безособова форма, а «Зал завзято працює» — прислівник перед дієсловом.
+    const objectAfter = !verb && spaced(k) && OBJECT_VERB_AFTER.test(words[k + 1].lower)
+      && !(/[нт]о$/u.test(words[k + 1].lower) && spaced(k + 1) && (VERBAL.test(words[k + 2].lower) || ADJECTIVE.test(words[k + 2].lower)));
     if (verb) predicate.push(++k);
     if (!verb || COPULAS.has(words[k].lower)) {
-      while (spaced(k) && /\p{L}{2,}(?:ий|ій)$/u.test(words[k + 1].lower) && !PRONOUNS.has(words[k + 1].lower)) {
+      while (spaced(k) && ADJECTIVE.test(words[k + 1].lower) && !PRONOUNS.has(words[k + 1].lower)) {
         predicate.push(++k);
-        if (spaced(k) && ['і', 'й', 'та'].includes(words[k + 1].lower) && spaced(k + 1) && /\p{L}{2,}(?:ий|ій)$/u.test(words[k + 2]?.lower || '')) k++;
+        if (spaced(k) && ['і', 'й', 'та'].includes(words[k + 1].lower) && spaced(k + 1) && ADJECTIVE.test(words[k + 2]?.lower || '')) k++;
       }
     }
     // Присудок перед підметом: «Відбувся майстер-клас» → «Відбулася майстер-кляса».
@@ -550,35 +642,47 @@
     let governed = counted !== null ? (words[counted].lower === 'півтора' ? 'gen' : 'pl')
       : ACCUSATIVE_GOVERNORS.has(governor) ? 'acc' : DATIVE_GOVERNORS.has(governor) ? 'dat'
         : GENITIVE_GOVERNORS.has(governor) || genitiveContext(words, index, text).kind === 'genitive' ? 'gen'
-          : verbBefore !== null || verb ? 'nom' : (governor && OBJECT_VERB.test(governor)) || objectAfter ? 'acc'
-            // На початку речення без дієслова на -ли/-но/-то («Зал прикрасили») іменник — підмет.
-            : sentenceStart && !modifiers.length && !/\p{L}(?:ли|но|то)(?!\p{L})/u.test(text.slice(word.end).split(/[.!?…\n]/u)[0]) ? 'nom' : null;
+          : verbBefore !== null || verb ? 'nom' : (governor && OBJECT_VERB.test(governor)) || objectAfter ? predicate.length ? null : 'acc'
+            // «Зал великий» — підмет; «Зал.» і «Зал, який…» — теж. Инакше певности немає: «Майстер-клас провела Олена».
+            : predicate.length || (sentenceStart && !modifiers.length && !/^[^.!?…,\n]*\p{L}/u.test(text.slice(word.end))) ? 'nom' : null;
     const possible = grammaticalCase => readings.some(([own]) => own === grammaticalCase);
     if (!possible(governed) && possible('gen') && !possible('acc') && !modifiers.length && governor && !DATIVE_VERB.test(governor)) governed = 'gen';
     if (possible(governed)) readings = readings.filter(([grammaticalCase]) => grammaticalCase === governed);
+    // Зворот після коми узгоджуємо теж: «у класі, обладнаному проєктором».
+    const participle = !plural && words[index + 1] && !words[index + 1].protected && /^,[ \t]+$/u.test(gapAfter(index)) && /^\p{L}{2,}[нт](?:ий|ого|ому|им)$/u.test(words[index + 1].lower)
+      && readings.some(([grammaticalCase]) => feminine(words[index + 1].lower, grammaticalCase)) ? index + 1 : null;
     // Означення відкидає невластиві відмінки: «нашому класу» — лише давальний.
-    const fitting = readings.filter(([grammaticalCase]) => modifiers.every(k => feminine(words[k].lower, grammaticalCase)));
+    const fitting = readings.filter(([grammaticalCase]) => [...modifiers, ...(participle === null ? [] : [participle])].every(k => feminine(words[k].lower, grammaticalCase)));
     if (fitting.length) readings = fitting;
     const masculine = readings.some(([, , gender = 'm']) => gender === 'm');
     const nominative = masculine && readings.length === 1 && readings[0][0] === 'nom';
-    const agree = counted !== null ? [counted] : masculine ? modifiers : [];
+    const agree = counted !== null ? [counted] : masculine || plural ? modifiers : [];
     if (nominative && verbBefore !== null) agree.unshift(verbBefore);
     const agreeAfter = nominative ? predicate : [];
+    // «Тарас відкрив зал», «Зал відкрив директор» — може бути й додаток, тож поруч даємо знахідний без узгодження дієслова.
+    const action = verbBefore !== null ? governor : verb && words[predicate[0]].lower;
+    if (nominative && action && !COPULAS.has(action) && !INTRANSITIVE.test(action)) {
+      const object = ['acc', prefix + SHIFTED.get(key).find(([grammaticalCase]) => grammaticalCase === 'acc')[1]];
+      readings = verbBefore !== null ? [object, ...readings] : [...readings, object];
+    }
     // Чоловічий рід у називному змінює й присудок, тож автоматично не замінюємо навіть однозначну форму.
     const clause = masculine && relativeClause();
     const homonym = word.lower === 'залом' && head === index && !INSTRUMENTAL_GOVERNORS.has(governor);
     // «Морфлот» — скорочення, а «віолончель» без прийменника може бути й називним, і знахідним.
-    const unsure = homonym || (prefix && key.startsWith('флот')) || (THIRD_DECLENSION.has(key) && !ACCUSATIVE_GOVERNORS.has(governor));
-    if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !unsure && !clause) return { to: readings[0][1] };
+    const unsure = homonym || (prefix && key.startsWith('флот')) || (THIRD_DECLENSION.has(key) && !ACCUSATIVE_GOVERNORS.has(governor)) || ordinal;
+    if (new Set(readings.map(([, form]) => form)).size === 1 && !agree.length && !nominative && !unsure && !clause && participle === null) return { to: readings[0][1] };
     const base = SHIFTED_BASES.find(([from]) => key.startsWith(from));
-    const first = agree.length ? agree[0] : index, last = clause ? Math.max(...Object.keys(clause[0]).map(Number)) : agreeAfter.length ? agreeAfter.at(-1) : index;
+    const first = agree.length ? agree[0] : index, last = clause ? Math.max(...Object.keys(clause[0]).map(Number)) : participle !== null ? participle : agreeAfter.length ? agreeAfter.at(-1) : index;
+    // «5-го класу» → «5-ї кляси»: число беремо до підказки.
+    const lead = numbered(first) ? text.slice(0, words[first].start).match(/\d[\d–-]*$/u)[0] : '';
     const phrase = ([grammaticalCase, form], related = {}) => {
-      let result = '';
+      let result = lead;
       for (let k = first; k <= last; k++) {
         const value = out[k], lower = value.toLocaleLowerCase('uk');
-        const changed = k === index ? form : related[k] ? related[k] : k === verbBefore ? feminineVerb(lower)
+        const changed = k === index ? form : related[k] ? related[k] : k === verbBefore ? grammaticalCase === 'acc' ? lower : feminineVerb(lower)
+          : k === participle ? feminine(lower, grammaticalCase)
           : agree.includes(k) ? COUNTED.get(lower) || feminine(lower, grammaticalCase)
-            : agreeAfter.includes(k) ? feminineVerb(lower) || feminine(lower, 'nom') : lower;
+            : agreeAfter.includes(k) && grammaticalCase !== 'acc' ? feminineVerb(lower) || feminine(lower, 'nom') : lower;
         if (!changed) return null;
         result += caseLike(k === index ? word.value : value, changed) + (k < last ? gapAfter(k) : '');
       }
@@ -586,25 +690,44 @@
     };
     const message = (THIRD_DECLENSION.has(key) ? `За РВН це слово першої відміни: ${SHIFTED.get(key).map(([, form]) => `«${form}»`).join(', ')}. ` : `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `)
       + (homonym ? 'Але «залом» — ще й окреме слово (залом криги). ' : '')
-      + (agree.length || agreeAfter.length || clause ? 'Разом з іменником змінюємо й узгоджені слова. '
+      + (ordinal ? 'Узгодьте й порядковий числівник та инші означення. ' : agree.length || agreeAfter.length || clause || participle !== null ? 'Разом з іменником змінюємо й узгоджені слова. '
         : nominative ? 'Якщо в реченні є присудок чоловічого роду («був», «готовий»), узгодьте й його. ' : '')
       + (readings.length > 1 ? 'Оберіть форму за відмінком: ' + readings.map(([grammaticalCase, form]) => `«${form}» — ${CASE_NAMES[grammaticalCase]}`).join(', ') + '.' : '');
     return { review: { message: message.trim(),
       // Варіянти будуємо після проходу тексту: слова праворуч ще можуть змінитися (милозвучність).
       build: () => {
-        const whole = readings.flatMap(reading => (clause || [{}]).map(related => phrase(reading, related)));
-        if (whole.every(Boolean)) return { first, last, replacements: [...new Set(whole)] };
+        const phrases = readings.flatMap(reading => (clause || [{}]).map(related => phrase(reading, related)));
+        if (phrases.every(Boolean) && !ordinal) return { first, last, lead, replacements: [...new Set(phrases)] };
         return { first: index, last: index, replacements: [...new Set(readings.map(([, form]) => caseLike(word.value, form)))] };
       } } };
   }
-  // Назви в лапках: «Флакон», «Війна і мир» — з великої літери, до шести слів, без розділових знаків усередині. Пряма мова
-  // («План готовий», — сказав він; він сказав: «План готовий») і звичайний текст із малої літери — не назви.
-  function quotedNames(text) {
-    return [...text.matchAll(/«([^«»\n]*)»|„([^„“”\n]*)[“”]|"([^"\n]*)"/gu)].filter(match => {
-      const inside = match[1] ?? match[2] ?? match[3], size = (inside.match(WORDS) || []).length;
-      if (!/^\s*\p{Lu}/u.test(inside) || size > 6 || /[.!?…,;:]/u.test(inside)) return false;
-      return size === 1 || !(/:\s*$/u.test(text.slice(0, match.index)) || /^,\s*[—–]/u.test(text.slice(match.index + match[0].length)));
-    }).map(match => ({ start: match.index, end: match.index + match[0].length }));
+  // Фрагменти в лапках. Назва — «Флакон», «Війна і мир»: з великої літери, до чотирьох слів, без розділових знаків усередині; пряма мова
+  // («План готовий», — сказав він; він сказав: «План готовий») і звичайний текст із малої літери — не назви. Від п'яти слів — чужа
+  // мова (cited): стаття закону, вірш, відповідь. Російський фрагмент (foreign) не чіпаємо зовсім.
+  const QUOTES = [/«([^«»\n]*)»|„([^„“”\n]*)[“”]|“([^“”\n]*)”|"([^"\n]*)"/gu, /«((?:[^«»\n]|\n(?!\s*\n)|«[^«»\n]*»)*)»/gu];
+  const QUOTE_SIZE = 5;
+  function quotedFragments(text, ukrainian) {
+    const fragment = nested => match => {
+      const inside = match.slice(1).find(part => part !== undefined), words = inside.match(WORDS) || [], place = { start: match.index, end: match.index + match[0].length };
+      const strange = words.filter(word => /^[а-яіїєґ]/u.test(word) && !ukrainian(word)).length;
+      if (/[ыэъё]/iu.test(inside) || (strange > 1 && strange * 3 >= words.length)) return { ...place, foreign: true };
+      if (words.length >= QUOTE_SIZE) return { ...place, cited: true };
+      if (nested || !/^\s*\p{Lu}/u.test(inside) || /[.!?…,;:]/u.test(inside)) return null;
+      const speech = /:\s*$/u.test(text.slice(Math.max(0, match.index - 9), match.index)) || /^,\s*[—–]/u.test(text.slice(place.end, place.end + 9));
+      return words.length === 1 || !speech ? place : null;
+    };
+    // Другий прохід — цитати на кілька рядків і з лапками всередині: «…«…»…».
+    return QUOTES.flatMap((pattern, nested) => [...text.matchAll(pattern)].map(fragment(nested))).filter(Boolean);
+  }
+  // Особистий словник: слово чи сполуку («Детектор медіа»), записані саме так, з тими самими великими літерами, не міняємо й не підказуємо.
+  function ownWords(words, text, own = []) {
+    const plain = value => value.normalize('NFC').replace(/[’ʼ`]/gu, "'").replace(/\s+/gu, ' ').trim();
+    const entries = new Set(own.map(plain)), longest = Math.max(0, ...[...entries].map(value => (value.match(WORDS) || []).length)), kept = new Set();
+    words.forEach((word, index) => {
+      for (let size = 1; size <= longest && words[index + size - 1]; size++)
+        if (entries.has(plain(text.slice(word.start, words[index + size - 1].end)))) for (let k = 0; k < size; k++) kept.add(words[index + k]);
+    });
+    return kept;
   }
   const isTitleCase = value => value[0] !== value[0].toLocaleLowerCase('uk') && (value.length === 1 || value !== value.toLocaleUpperCase('uk'));
   // Крапка після ініціяла чи скорочення речення не закінчує: «О. Лагуна», «м. Гранада».
@@ -620,17 +743,22 @@
     const known = options.known ? word => options.known(word) || (/ости$/u.test(word) && options.known(word.slice(0, -1) + 'і')) : () => true;
     // properName(слово, чи воно на початку речення) — власна назва, що збігається зі звичайним словом (село Гвардійське).
     const properName = options.properName || (() => false);
-    const words = tokenize(text), names = quotedNames(text);
-    const inName = word => names.some(name => word.start >= name.start && word.end <= name.end);
+    // own — особистий словник: слова й сполуки, яких не чіпати.
+    const words = tokenize(text), own = ownWords(words, text, options.own);
+    const ukrainian = word => { const lower = word.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'"); return known(lower) || accepted.has(lower) || standardForms(lower).some(known) || shiftedSources(lower).some(known); };
+    const quotes = quotedFragments(text, ukrainian);
+    const quoteOf = word => { if (!quotes.length) return undefined; const around = quotes.filter(quote => word.start >= quote.start && word.end <= quote.end); return around.find(quote => quote.foreign) || around.find(quote => quote.cited) || around[0]; };
+    const quoteAt = words.map(quoteOf);
     // Прізвища й назви не змінюємо: велика літера всередині речення («Олена Лагуна», «партія План») або назва в лапках.
-    const NAME = 'Можлива назва чи прізвище, а їх не виправляємо. Якщо це звичайне слово, замініть.';
-    const changes = [], reviews = [], pending = [], out = [], labels = [], hints = [], starts = [];
+    const NAME = 'Можлива назва чи прізвище, а їх не виправляємо. Якщо це звичайне слово, замініть.', CITED = 'Можлива цитата, а чужих слів не виправляємо.';
+    const ifOurs = (word, form) => `${CITED} Якщо це ваш текст, за РВН — „${caseLike(word.value, form)}“.`;
+    const changes = [], reviews = [], pending = [], out = [], labels = [], hints = [], starts = [], kept = [];
     // Спершу корені й відмінки, а тоді милозвучність: вона залежить від уже виправлених сусідніх слів.
     words.forEach((word, index) => {
       let replacement = word.value, label = '';
       out[index] = word.value;
-      if (word.protected) return;
-      const named = inName(word);
+      const quote = quoteAt[index], named = Boolean(quote), cited = quote?.cited;
+      if (kept[index] = word.protected || own.has(word) || quote?.foreign) return;
       // Ціле речення в лапках теж починається з великої літери: Вона гукнула «План готовий!».
       const sentenceStart = startsSentence(words, index, text) || (!named && /[«„“"]\s*$/u.test(text.slice(words[index - 1].end, word.start)));
       const nameLike = named || (isTitleCase(word.value) && !sentenceStart);
@@ -641,17 +769,17 @@
       const isTelegram = word.lower.startsWith('телеграм') || word.lower === 'telegram';
       const isTgChannel = word.lower === 'тг' && text.slice(word.end, words[index + 1]?.start) === '-' && words[index + 1]?.lower.startsWith('канал');
       if (rule) {
-        const social = isTelegram || /^(?:інстаграм|instagram)/u.test(word.lower);
-        if (enabled[rule.group] && !rule.review && !social && (named || (nameLike && !rule.place && rule.group === 'loans'))) hints[index] = { to: rule.forms, message: NAME };
-        else if (enabled[rule.group] && rule.review) hints[index] = { to: rule.forms, message: rule.review };
-        else if (enabled[rule.group] && (!isTelegram || socialPlatformContext(words, index, text)) && (word.lower !== 'тг' || isTgChannel)) {
-          replacement = caseLike(word.value, rule.to); label = rule.label;
-        }
+        const social = isTelegram || /^(?:інстаграм|instagram)/u.test(word.lower), platform = !isTelegram || socialPlatformContext(words, index, text);
+        const usable = enabled[rule.group] && platform && (word.lower !== 'тг' || isTgChannel) && !latinName(words, index, text);
+        const doubt = rule.review || (cited ? ifOurs(word, rule.to) : platform === 'maybe' ? 'Якщо це соцмережа, за РВН — „Телеґрам“. Телеграма-депеша лишається телеграмою.'
+          : !social && (named || (nameLike && !rule.place && rule.group === 'loans')) ? NAME : '');
+        if (usable && doubt) hints[index] = { to: rule.forms, message: doubt };
+        else if (usable) { replacement = caseLike(word.value, rule.to); label = rule.label; }
       } else if (shiftedParts(word.lower)) {
         const shifted = enabled.loans && shiftedNoun(words, index, text, out, shiftedParts(word.lower));
-        if (shifted?.to && (nameLike || properName(word.value, sentenceStart))) hints[index] = { to: [shifted.to], message: NAME };
+        if (shifted?.to && (nameLike || properName(word.value, sentenceStart))) hints[index] = { to: [shifted.to], message: cited ? ifOurs(word, shifted.to) : NAME };
         else if (shifted?.to) { replacement = caseLike(word.value, shifted.to); label = 'Запозичення: жіночий рід за РВН'; }
-        else if (shifted?.review) pending.push(shifted.review);
+        else if (shifted?.review) pending.push(cited ? { ...shifted.review, message: `${CITED} ${shifted.review.message}` } : shifted.review);
       } else {
         const derived = rootForm(word.lower, enabled);
         // Слово, яке словник знає лише з великої літери, — власна назва: тільки підказка.
@@ -661,15 +789,17 @@
           const proper = properName(word.value, sentenceStart && !derived.quiet, words[index + 1] && /^[ \t]+$/u.test(text.slice(word.end, words[index + 1].start)) ? words[index + 1].value : '');
           const likeName = named || (!derived.place && (proper || (nameLike && !derived.initial)));
           if (!derived.review && !likeName && (common || derived.place)) { replacement = caseLike(word.value, derived.to); label = derived.label; }
-          else if (!derived.quiet || !likeName) hints[index] = { to: derived.options, message: likeName && !derived.review ? NAME : derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
+          else if (!derived.quiet || !likeName) hints[index] = { to: derived.options, message: likeName && !derived.review ? (cited ? ifOurs(word, derived.to) : NAME) : derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
         }
       }
       const overrides = enabled.genitiveOverrides || [];
       // «Для Кості» — ім'я Костя, а не кість.
-      const genitive = enabled.ending && !named && word.value !== 'Кості' && genitiveForm(replacement.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'"), overrides);
+      const current = cited && hints[index] ? hints[index].to[0] : replacement.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'");
+      const genitive = enabled.ending && (cited || !named) && word.value !== 'Кості' && genitiveForm(current, overrides);
       if (genitive) {
         const context = genitiveContext(words, index, text);
-        if (context.kind === 'genitive') { replacement = caseLike(word.value, genitive); label = label ? label + '; ' + context.reason : context.reason; }
+        if (context.kind === 'genitive' && cited) hints[index] = { to: [genitive], message: ifOurs(word, genitive) };
+        else if (context.kind === 'genitive') { replacement = caseLike(word.value, genitive); label = label ? label + '; ' + context.reason : context.reason; }
       }
       out[index] = replacement; labels[index] = label;
     });
@@ -677,16 +807,17 @@
     words.forEach((word, index) => {
       output += text.slice(cursor, word.start);
       const start = starts[index] = output.length;
-      // «Війна і мир» — назва, тож сполучник і прийменник у ній лишаємо.
-      const candidate = enabled.euphony && !word.protected && !inName(word) && out[index] === word.value && euphony(word, words, index, text, out);
-      if (candidate) { out[index] = caseLike(word.value, candidate); labels[index] = 'Милозвучність'; }
+      // «Війна і мир» — назва, тож сполучник і прийменник у ній лишаємо, як і в цитаті.
+      const candidate = enabled.euphony && !kept[index] && !quoteAt[index] && out[index] === word.value && euphony(word, words, index, text, out, known);
+      // «З СВЯТОМ» великими — «ЗІ СВЯТОМ».
+      if (candidate) { out[index] = candidate.length > 1 && word.value !== word.lower && isCaps(words[index + 1].value) ? candidate.toLocaleUpperCase('uk') : caseLike(word.value, candidate); labels[index] = 'Милозвучність'; }
       if (out[index] !== word.value) changes.push({ from: word.value, to: out[index], rule: labels[index], start, end: start + out[index].length });
       if (hints[index]) reviews.push({ start, end: start + out[index].length, from: out[index], replacements: hints[index].to.map(form => caseLike(word.value, form)), message: hints[index].message });
       output += out[index]; cursor = word.end;
     });
     for (const review of pending) {
-      const { first, last, replacements } = review.build();
-      const start = starts[first], end = starts[last] + out[last].length;
+      const { first, last, lead = '', replacements } = review.build();
+      const start = starts[first] - lead.length, end = starts[last] + out[last].length;
       reviews.push({ start, end, from: output.slice(start, end), replacements, message: review.message });
     }
     reviews.sort((a, b) => a.start - b.start);
@@ -695,9 +826,9 @@
 
   const accepted = new Set([...entries.values()].flatMap(entry => entry.forms.map(form => form.toLocaleLowerCase('uk'))));
   for (const form of SHIFTED_SOURCES.keys()) accepted.add(form);
-  // Слова путівника, яких Мовник не ставить: «одеколон» дозволено й так, Бетлегем — лише американський.
+  // Слова путівника, яких Мовник не ставить: «одеколон» дозволено й так, Бетлегем — лише американський. «Ї» — нарощення: 5-ї кляси.
   for (const word of ('одекольонь одекольоню одекольонем одекольоні фабльо гобі гінтерланд гінтерланду гінтерландом бетлегем бетлегему бетлегемом бетлегемі ' +
-    'ля-манш ля-маншу ля-маншем ля-манші ля-маншський').split(' ')) accepted.add(word);
+    'ля-манш ля-маншу ля-маншем ля-манші ля-маншський ї').split(' ')) accepted.add(word);
   for (const word of shared.words) accepted.add(word.toLocaleLowerCase('uk'));
   const abbreviations = new Set(shared.abbreviations.map(word => word.toLocaleLowerCase('uk')));
   const api = { edit, tokenize, protectedRanges, genitiveForm, genitiveContext, caseLike, rootForm, standardForms, shiftedSources, shiftedGender,

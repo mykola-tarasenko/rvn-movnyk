@@ -193,7 +193,7 @@
       const formatted = settings.typography ? typography(input) : { text: input, changes: [] };
       const sharedGenitive = Array.isArray(sharedData.genitive) ? sharedData.genitive : [];
       const sharedAbbreviations = new Set((Array.isArray(sharedData.abbreviations) ? sharedData.abbreviations : []).map(value => norm(value).toLocaleLowerCase('uk')));
-      const edited = engine.edit(formatted.text, { ...settings, genitiveOverrides: sharedGenitive, known: word => spell.correct(word), properName });
+      const edited = engine.edit(formatted.text, { ...settings, genitiveOverrides: sharedGenitive, known: word => spell.correct(word), properName, own: personalWords });
       // Map earlier typography edits through later word-level replacements so their
       // coordinates refer to the final text shown in the result pane.
       let precedingDelta = 0;
