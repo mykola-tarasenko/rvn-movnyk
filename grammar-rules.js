@@ -35,8 +35,24 @@
   const ADDRESS_TITLES = new Set('пане пані панове шановний шановна шановні дорогий дорога дорогі любий люба любі'.split(' '));
   const MASCULINE_VOCATIVE_U = new Set('тату сину синку діду батьку'.split(' '));
   const GREETINGS = /(?:^|[\s,.!?…])((?:щиро\s+)?(?:привіт|вітаю|дякую|дякуємо|спасибі|бувай|бувайте|прощавай|добраніч|добрий\s+(?:день|вечір|ранок)|доброго\s+(?:дня|ранку|вечора)|до\s+(?:зустрічі|побачення)))(?=\s)/giu;
-  // Іменники спільного роду та чоловічого роду на -а/-я, -о: рід за закінченням не визначаємо.
-  const COMMON_GENDER = new Set('голова суддя староста колега сирота слуга бідолаха нероба листоноша воєвода задира базіка вбивця убивця п\'яниця гуляка тато дідо'.split(' '));
+  // Іменники спільного та чоловічого роду на -а/-я: словник відмінює їх як жіночі, тож рід не визначаємо.
+  const COMMON_GENDER = new Set(('голова суддя староста колега сирота слуга бідолаха нероба листоноша воєвода задира базіка вбивця убивця п\'яниця гуляка ' +
+    'собака мужчина старшина владика тамада хлопчина козачина парубчина невдаха каліка юнга тезка бурлака гайдамака писака вояка забіяка друзяка козарлюга дідуга ' +
+    'лівша заїка волоцюга бродяга роботяга трудяга гульвіса сірома сіромаха музика плакса воротила розбишака шибайголова приблуда заброда підлиза скнара ненажера ' +
+    'нездара нечема самоучка непосида рева сплюха тихоня роззява недоторка предтеча вельможа катюга злодюга').split(' '));
+  // Службові й присудкові слова, які словник знає ще й як іменники: «відома як порт», «написана під псевдонімом», «саме треба».
+  const FUNCTION_WORDS = new Set('як під перед поперек поверх поза коло ніж пак гаразд треба слід шкода жаль'.split(' '));
+  // Прислівники й підсилення, схожі на прикметник: «саме мова», «вона сама текст написала», «напередодні свята клуб».
+  const NOT_ATTRIBUTES = new Set('саме сама само добре зле певне свята права'.split(' '));
+  // Прислівники вищого ступеня: «раніше вулиця мала», «детальніше програма описана», але не «перше місце».
+  const COMPARATIVE = /(?<!^(?:пер|ин|ін|хоро))(?:ш|жч|щ)е$/u;
+  // Після них дієслово буває і в множині: «решта відмовилися», «половина проголосували».
+  const QUANTITY_NOUNS = new Set('решта половина третина чверть частина більшість меншість сотня десятка пара тисяча низка маса купа'.split(' '));
+  const TIME_NOUNS = new Set('рік місяць тиждень день вечір ранок раз'.split(' '));
+  const CONJUNCTIONS = new Set('і й та або чи ні ані'.split(' '));
+  const DETERMINERS = new Set('його її їх їхня наша ваша моя твоя своя вся уся ця кожна'.split(' '));
+  // Прізвища діячів, що збігаються зі звичайними словами. Посеред речення їх видає велика літера, а на початку — лише цей перелік.
+  const SURNAMES = new Set('липа тичина вишня сковорода мазепа бандера чупринка гребінка косинка скрипка черемшина кочерга'.split(' '));
   const NOT_ADJECTIVES = new Set('мій твій свій чий'.split(' '));
   // Вставні слова всередині речення: «Ми, на жаль, не встигли».
   // «звичайно» всередині речення часто означає «зазвичай» («Він звичайно приходить о 9»), тож його тут немає.
@@ -53,11 +69,9 @@
     'журналіст журналістка депутат науковець фахівець організатор викладач викладачка тренер читач слухач глядач').split(' '));
   const PLURAL_ONLY_PEOPLE = new Set(['діти', 'люди', 'друзі', 'батьки']);
   const DATIVE_PRONOUN = { вас: 'вам', тебе: 'тобі', нас: 'нам', мене: 'мені' };
-  // Подвоєний приголосний + я зазвичай означає середній рід (рішення, життя), але не в цих словах.
-  const FEMININE_DOUBLED = new Set(['стаття', 'рілля']);
 
   function create(spell) {
-    const available = typeof spell.bases === 'function' && typeof spell.forms === 'function';
+    const available = ['bases', 'forms', 'kinds'].every(name => typeof spell[name] === 'function');
     const cache = new Map();
     // Написання РВН (плян, спеціяльний, радости) зводимо до стандартного, якого шукаємо у словнику.
     const standard = word => {
@@ -79,7 +93,9 @@
     // Підказку для слова в написанні РВН теж подаємо в написанні РВН: «плянує» → «плянуємо».
     const likeWritten = (written, form) => spell.bases(written).length ? form : engine.rootForm(form)?.to || form;
     const isVerbLemma = lemma => /(?:ти|тися|тись)$/u.test(lemma);
-    const isAdjectiveLemma = lemma => lemma.length > 3 && /(?:ий|ій|їй)$/u.test(lemma) && !NOT_ADJECTIVES.has(lemma);
+    const isNounLemma = lemma => !FUNCTION_WORDS.has(lemma) && spell.kinds(lemma).some(kind => ['m', 'f', 'n', 'plural'].includes(kind));
+    // «Водій», «критерій», «сценарій» закінчуються як прикметники, але відмінюються як іменники.
+    const isAdjectiveLemma = lemma => lemma.length > 3 && /(?:ий|ій|їй)$/u.test(lemma) && !NOT_ADJECTIVES.has(lemma) && !isNounLemma(lemma);
     const allOf = (word, test) => { const found = bases(word); return found.length && found.every(test) ? found : null; };
     const verbLemmas = word => allOf(word, isVerbLemma);
     function slot(form, lemma) {
@@ -99,23 +115,16 @@
       return spell.forms(lemma).filter(form => slot(form, lemma) === wanted && /(?:ся|сь)$/u.test(form) === reflexive)
         .sort((a, b) => commonPrefix(b, like) - commonPrefix(a, like))[0] || null;
     }
-    // Іменник у початковій формі: рід за закінченням; сумнівні закінчення (-ь, -сть, шиплячі) пропускаємо.
+    // Іменник у початковій формі: рід бере зі словника; основи з двома родами пропускаємо.
     function nounGender(word) {
       // «Кляса» й «заля» — жіночого роду, хоча словник знає лише «клас» і «зал».
       const shifted = engine.shiftedGender(word.toLocaleLowerCase('uk'));
       if (shifted !== undefined) return shifted;
       const candidates = [word, ...standard(word)].flatMap(form => [form.toLocaleLowerCase('uk'), form]);
-      const lemma = candidates.find(form => spell.inflected(form));
-      const lower = lemma ? lemma.toLocaleLowerCase('uk') : '';
-      if (!lemma || isVerbLemma(lower) || isAdjectiveLemma(lower) || COMMON_GENDER.has(lower) || /ько$/u.test(lower)) return null;
-      if (/([бвгґджзклмнпрстфхцчшщ])\1я$/u.test(lower)) return FEMININE_DOUBLED.has(lower) ? 'f' : 'n';
-      if (/'я$/u.test(lower)) return null;
-      // Середній рід на -а/-я з нарощенням: кошеня — кошеняти, ім'я — імені.
-      if (/[ая]$/u.test(lower)) return spell.forms(lemma).some(form => form === lemma + 'ти' || form === lemma.slice(0, -1) + 'ені') ? 'n' : 'f';
-      if (/[оеє]$/u.test(lower)) return 'n';
-      if (/(?:ть|[ьчжшщв])$/u.test(lower)) return null;
-      if (/[бгґдзклмнпрстфхцй]$/u.test(lower)) return 'm';
-      return null;
+      const lemma = candidates.find(isNounLemma);
+      if (!lemma || COMMON_GENDER.has(lemma.replace(/^(?:спів|віце|екс|держ|євро|кіно|теле)-?/u, ''))) return null;
+      const kinds = spell.kinds(lemma);
+      return kinds.length === 1 && kinds[0] !== 'plural' ? kinds[0] : null;
     }
     // Рід іменника, до якого належить означення перед словом words[index]. У складному через дефіс перша частина часто
     // незмінна («цікава майстер-кляса», «нова веб-сторінка»), тож рід певний лише тоді, коли обидві частини однакові.
@@ -156,30 +165,36 @@
       // «Фавни» — і множина від «фавн», і «фавна» за РВН; «капсуль» — і детонатор, і родовий множини від «капсуля»:
       // такі слова неоднозначні.
       if (spell.bases(written).length && engine.accepted(written)) return null;
-      const found = [...new Set([...bases(written), ...standard(written).flatMap(form => spell.bases(form))])];
+      const every = [...new Set([...bases(written), ...standard(written).flatMap(form => spell.bases(form))])];
+      // «Кафедра» — лише стандартне написання «катедри», а не друге слово.
+      const found = every.filter(lemma => !every.some(other => other !== lemma && engine.rootForm(lemma)?.to === other));
       const lemma = found[0];
       if (found.length !== 1 || !spell.inflected(lemma) || isVerbLemma(lemma) || isAdjectiveLemma(lemma)) return null;
-      const forms = spell.forms(lemma), gender = nounGender(lemma);
+      // Відмінювання певне й там, де рід ні: «собака», «колега», «коло».
+      const forms = spell.forms(lemma), gender = nounGender(lemma), declension = spell.kinds(lemma).join();
       // Орудний і давальний (будинками, дневі, ніччю) — не прямі форми, тож відкидаємо їх одразу.
-      const pick = test => forms.filter(form => test(form) && !/(?:ами|ями|ові|еві|єві|ою|ею|єю|([бвгґджзклмнпрстфхцчшщ])\1ю)$/u.test(form));
-      // Родовий множини з нульовим закінченням (книг, міст, гривень, подій), але не -ам/-ах/-ом (книгам, містом).
+      // «Програми», «мам» теж закінчуються на -ами, -ам, але непрямі відмінки («книгами», «книгам») завжди довші за початкову форму.
+      const pick = test => forms.filter(form => test(form) && !/(?:ові|еві|єві|ою|ею|єю|([бвгґджзклмнпрстфхцчшщ])\1ю)$/u.test(form)
+        && !(/(?:ам|ям|ах|ях|ами|ями)$/u.test(form) && form.length > lemma.length));
+      // Родовий множини з нульовим закінченням (книг, міст, гривень, подій, програм), але не -ом (містом).
       // Якщо є форма на -и (зошити, книги), то форма на -і — місцевий чи давальний (зошиті, книзі).
       const plural = list => list.some(form => /и$/u.test(form)) ? list.filter(form => !/[ії]$/u.test(form)) : list;
-      const zero = () => pick(form => /(?:ей|ів|їв|[бвгґджзклмнпрстфхцчшщьй])$/u.test(form) && !/(?:ам|ям|ах|ях|ом|ем|єм|ами|ями)$/u.test(form));
+      const zero = () => pick(form => /(?:ей|ів|їв|[бвгґджзклмнпрстфхцчшщьй])$/u.test(form) && (/[ая]$/u.test(lemma) || !/(?:ом|ем|єм)$/u.test(form)));
       let few, many, genSing;
       if (/[бвгґджзклмнпрстфхцчшщй]$/u.test(lemma)) {
-        // Без певного роду (ніч, подорож) родовий однини може бути й на -і.
+        // Жіночий рід (ніч, подорож) має родовий однини на -і; без певного роду приймаємо всі закінчення.
         few = plural(pick(form => /[иії]$/u.test(form)));
         many = pick(form => /(?:ів|їв|ей)$/u.test(form));
-        genSing = pick(form => (gender ? /[аяую]$/u : /[аяуюиі]$/u).test(form));
+        genSing = pick(form => (gender === 'm' ? /[аяую]$/u : gender === 'f' ? /[иі]$/u : /[аяуюиі]$/u).test(form));
       } else if (/ь$/u.test(lemma)) {
-        few = pick(form => /[іи]$/u.test(form));
+        // «3 області»: форма на -и («области») — лише родовий однини.
+        few = pick(form => /і$/u.test(form));
         many = pick(form => /(?:ів|їв|ей)$/u.test(form));
-        genSing = pick(form => /[аяіи]$/u.test(form));
-      } else if (gender === 'f') {
+        genSing = pick(form => (gender === 'm' ? /[аяую]$/u : gender === 'f' ? /[іи]$/u : /[аяіи]$/u).test(form));
+      } else if (/[ая]$/u.test(lemma) && declension === 'f') {
         few = genSing = plural(pick(form => /[иії]$/u.test(form)));
         many = zero();
-      } else if (gender === 'n' && (!/я$/u.test(lemma) || /([бвгґджзклмнпрстфхцчшщ])\1я$/u.test(lemma))) {
+      } else if (declension === 'n' && (!/я$/u.test(lemma) || /([бвгґджзклмнпрстфхцчшщ])\1я$/u.test(lemma))) {
         few = genSing = /я$/u.test(lemma) ? [lemma] : pick(form => /[ая]$/u.test(form));
         many = zero();
       } else return null;
@@ -206,6 +221,40 @@
       const current = slot(word.lower, lemma);
       return TENSES.some(list => list.includes(current)) ? current : null;
     };
+    const joinedIn = (text, words, index) => index >= 0 && Boolean(words[index + 1]) && /^[ \t]+$/u.test(text.slice(words[index].end, words[index + 1].start));
+    const isUpper = value => value.length > 1 && value === value.toLocaleUpperCase('uk');
+    // Крапка після ініціяла чи скорочення («Ю. Липа», «проф. Липа») речення не закінчує.
+    function startsSentence(words, index, text) {
+      if (index === 0) return true;
+      const previous = words[index - 1], gap = text.slice(previous.end, words[index].start);
+      return /[.!?…\n:]/u.test(gap) && !(/^\.\s*$/u.test(gap) && /^(?:\p{Lu}|ім|св|проф|доц|акад|гр|м|с|смт|вул)$/u.test(previous.value));
+    }
+    // Прізвище, назва чи абревіятура, що збігається з іменником: «Юрій Липа розпочав», «селище Затока», «Департамент ОДА надали».
+    // На початку речення велика літера нічого не каже, тож там шукаємо те саме слово з великої літери деінде або серед прізвищ.
+    function properName(words, index, text) {
+      const { value, lower } = words[index];
+      if (isUpper(value)) return !isUpper(words[index + 1].value);
+      if (!isCapitalized(value)) return false;
+      if (!startsSentence(words, index, text) || SURNAMES.has(lower)) return true;
+      const lemma = bases(lower)[0];
+      return words.some((other, i) => i !== index && isCapitalized(other.value) && bases(other.lower)[0] === lemma && !startsSentence(words, i, text));
+    }
+    // Складений підмет з означеннями вимагає множини: «Тарас і його команда прийшли», «рада, адміністрація, громада підтримали».
+    function coordinatedSubject(words, index, text) {
+      for (let k = index - 1; k >= Math.max(0, index - 5); k--) {
+        if (CONJUNCTIONS.has(words[k].lower)) return true;
+        // Одна кома ще нічого не доводить: «Друзі, команда вирішили» — це звертання й помилка в дієслові.
+        const comma = i => i >= 0 && /^,\s*$/u.test(text.slice(words[i].end, words[i + 1].start));
+        if (comma(k)) return comma(k - 1) && nounLike(words[k]);
+        if (!joinedIn(text, words, k) || !(DETERMINERS.has(words[k].lower) || bases(words[k].lower).some(isAdjectiveLemma))) return false;
+      }
+      return false;
+    }
+    // Слово схоже на прикметник, але означенням не є: дієслово («мала право», «живе письменник»), прислівник («по-друге») або «який».
+    // Наказовий спосіб не рахуємо: «синій» — це ще й «синій» від «синіти».
+    const notAttribute = (word, text) => RELATIVE.has(word.lower) || NOT_ATTRIBUTES.has(word.lower) || COMPARATIVE.test(word.lower)
+      || /(?<!\p{L})по-$/iu.test(text.slice(Math.max(0, word.start - 4), word.start))
+      || bases(word.lower).some(lemma => isVerbLemma(lemma) && TENSES.some(list => list.includes(slot(word.lower, lemma))));
     const participle = word => word.lower === 'незважаючи' || (verbLemmas(word.lower) && ['ga', 'gp'].includes(slot(word.lower, verbLemmas(word.lower)[0])));
 
     return {
@@ -255,6 +304,12 @@
         });
       },
       nounParadigm: word => available ? nounParadigm(word) : null,
+      lemmas: word => available ? bases(word.toLocaleLowerCase('uk').replace(/[’ʼ]/gu, "'")) : [],
+      isNoun: isNounLemma,
+      isVerb: isVerbLemma,
+      isPerson: lemma => ANIMATE.has(lemma) || PLURAL_ONLY_PEOPLE.has(lemma),
+      // Форма дієслова (3s, pl…), якщо слово не може бути нічим иншим.
+      verbForm: word => available && finiteVerb({ lower: word.toLocaleLowerCase('uk').replace(/[’ʼ]/gu, "'") }),
       adjective: word => available && bases(word.toLocaleLowerCase('uk').replace(/[’ʼ]/gu, "'")).some(isAdjectiveLemma),
       // Початок підрядного речення, перед яким потрібна кома, або -1.
       clauseStart(words, index, joined) {
@@ -304,7 +359,7 @@
           // Займенник-підмет і дієслово: «Ми працює» → «працюємо», «Вона працював» → «працювала».
           const persons = PERSONS[word.lower];
           const previous = words[index - 1];
-          const coordinated = previous && ['і', 'й', 'та', 'або', 'чи'].includes(previous.lower) && joined(previous, word);
+          const coordinated = previous && CONJUNCTIONS.has(previous.lower) && joined(previous, word);
           if (persons && !coordinated && next && joined(word, next)) {
             const verb = next.lower === 'не' && words[index + 2] && joined(next, words[index + 2]) ? words[index + 2] : next;
             // «є» вживаємо з усіма особами: «ми є», «ви є».
@@ -323,7 +378,10 @@
             const current = !verb.protected && verb.lower !== 'є' && finiteVerb(verb);
             const tense = TENSES.findIndex(list => list.includes(current));
             const allowed = number === 'plural' ? [['3p'], ['f3p'], ['pl']] : [['3s'], ['f3s'], ['pf']];
-            if (tense > -1 && !allowed[tense].includes(current)) {
+            // «Решта відмовилися», «Друзі дякуємо» (тут бракує коми, а не иншої форми) не позначаємо.
+            const agreed = () => ['3p', 'f3p', 'pl'].includes(current) ? QUANTITY_NOUNS.has(word.lower) || coordinatedSubject(words, index, text)
+              : number === 'plural' && ['1p', '2p', 'f1p', 'f2p'].includes(current);
+            if (tense > -1 && !allowed[tense].includes(current) && !agreed() && !properName(words, index, text)) {
               const lemma = bases(verb.lower).find(isVerbLemma);
               const options = [...new Set(allowed[tense].map(wanted => formFor(lemma, wanted, verb.lower)).filter(Boolean).map(form => likeWritten(verb.lower, form)))];
               if (options.length) issue(verb.start, verb.end, 'grammar', `Форма дієслова має узгоджуватися з підметом «${word.value}».`, options.map(option => engine.caseLike(verb.value, option)));
@@ -335,7 +393,8 @@
           if (bases(word.lower).includes('вибачатися') && ['1s', '1p'].includes(slot(word.lower, 'вибачатися')))
             issue(word.start, word.end, 'grammar', 'Про власну провину кажемо «перепрошую» або «вибачте».', [engine.caseLike(word.value, slot(word.lower, 'вибачатися') === '1s' ? 'перепрошую' : 'перепрошуємо')]);
           // Прикметник у називному відмінку однини та іменник у початковій формі.
-          if (next && joined(word, next) && !next.protected) {
+          // Слово з великої літери може бути ім'ям чи назвою («Шановний Микола», «Широкий Дніпро»), тож його рід не певний.
+          if (next && joined(word, next) && !next.protected && !isCapitalized(next.value) && (isUpper(word.value) || !isUpper(next.value)) && !notAttribute(word, text)) {
             // Прикметник може збігатися з формою дієслова (синій — синіти), тож досить однієї основи-прикметника.
             const adjectives = bases(word.lower).filter(isAdjectiveLemma);
             const gender = adjectives.length > 0 && headGender(words, index + 1, text);
@@ -344,9 +403,14 @@
               const written = spell.bases(word.lower).length ? word.lower : standard(word.lower)[0] || word.lower;
               const forms = adjectiveForms(adjectives[0]);
               const current = Object.keys(forms).find(key => forms[key] === written);
-              const wanted = current && current !== gender && spell.forms(adjectives[0]).includes(forms[gender]) && forms[gender];
+              // «Вона хвора тиждень», «стаття, написана рік тому»: ознака належить слову ліворуч, а далі — знахідний часу.
+              const predicative = TIME_NOUNS.has(next.lower) && previous && /^,?[ \t]+$/u.test(text.slice(previous.end, word.start))
+                && (PERSONS[previous.lower] || /^бу(?:в|ла|ло|де)$/u.test(previous.lower) || nounGender(previous.value) === current);
+              const wanted = current && current !== gender && !predicative && spell.forms(adjectives[0]).includes(forms[gender]) && forms[gender];
+              // У «нова зустріч» і «нову зустріч» іменник однаковий, тож відмінка не вгадуємо.
+              const accusative = wanted && gender === 'f' && !/[ая]$/u.test(next.lower) ? [wanted.slice(0, -1) + (/я$/u.test(wanted) ? 'ю' : 'у')] : [];
               if (wanted) issue(word.start, word.end, 'grammar', `Перевірте узгодження означення з іменником «${next.value}» у роді та числі.`,
-                [engine.caseLike(word.value, likeWritten(word.lower, wanted))]);
+                [wanted, ...accusative].map(form => engine.caseLike(word.value, likeWritten(word.lower, form))));
             }
           }
           // Кальки в будь-якій формі: «приймав участь» → «брав участь», «являється» → «є».
@@ -360,7 +424,7 @@
             && /(?:ом|ем|єм|ою|ею|єю|ами|ями|им|ім)$/u.test(next.lower))
             issue(word.start, word.end, 'grammar', 'Калька: у значенні «бути» пишемо «є».', [engine.caseLike(word.value, 'є')]);
         });
-        for (const match of text.matchAll(/(?<!\p{L})(слідуюч)(\p{L}*)/giu))
+        for (const match of text.matchAll(/(?<!\p{L})(слідуюч)(ий|ого|ому|им|ім|а|ої|ій|ою|у|е|і|их|ими)(?!\p{L})/giu))
           issue(match.index, match.index + match[0].length, 'grammar', 'Калька: пишемо «наступний».', [engine.caseLike(match[0], 'наступн' + match[2].toLocaleLowerCase('uk'))]);
       }
     };
