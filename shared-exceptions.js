@@ -17,7 +17,7 @@
     ],
     words: [
       ...nounForms('донат'), ...nounForms('рилз'), ...adjectiveForms, 'пам\'ять', 'пам\'яти',
-      ...softForms('меді'), ...softForms('соцмеді'), ...softForms('мультимеді'), ...softForms('гіпермеді'), ...softForms('демосковізаці'), ...directForms,
+      ...softForms('меді'), ...softForms('соцмеді'), ...softForms('мультимеді'), ...softForms('гіпермеді'), ...softForms('масмеді'), ...softForms('трансмеді'), ...softForms('демосковізаці'), ...directForms,
       ...['ець', 'ця', 'цю', 'цеві', 'цем', 'че', 'ці', 'ців', 'цям', 'цями', 'цях'].map(ending => 'одес' + ending),
       ...['ка', 'ки', 'ці', 'ку', 'кою', 'ко', 'ок', 'кам', 'ками', 'ках'].map(ending => 'адмін' + ending),
       ...abstractForms('багатоголосн'), ...abstractForms('одеськ'),

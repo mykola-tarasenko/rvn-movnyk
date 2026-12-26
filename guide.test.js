@@ -446,7 +446,7 @@ test('загальні правила й слова, які РВН пише са
     assert.ok(forms.length > 3 && forms.every(form => form.startsWith(from)), lemma);
     for (const form of forms) { assert.equal(edit(form).text, to + form.slice(from.length)); assert.deepEqual(hints(to + form.slice(from.length), 'spelling', 'rvn'), []); }
   }
-  // У «блозі», «ринзі» г чергується з «з», тож міняти нема чого.
+  // У «ринзі» г чергується з «з», тож міняти нема чого; для «блозі» є підказка «блоґу».
   assert.equal(edit('На ринзі, у блозі, у блогу.').text, 'На ринзі, у блозі, у блоґу.');
 });
 

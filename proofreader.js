@@ -74,17 +74,18 @@
   // Инше означення в множині певне лише біля слів, звичних у множині: «широкі можливости», але «відповідальні области» — це люди.
   const OFTEN_PLURAL = /^(?:(?:(?:не)?можлив|здібн|потужн|цінн|особлив|відом|домовлен|нов|розбіжн|властив|суперечн|закономірн|складн|(?:не)?приємн|відмінн|неточн)ости|повісти)$/u;
   // «Усі участи не брали», «у смерти свої закони» — тут родовий можливий.
-  const DENIED = /^(?:\s+\p{L}+){0,3}\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|досить)(?!\p{L})/u;
+  const DENIED = /^(?:[ \t\u00a0]+\p{L}+){0,3}[ \t\u00a0]+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|досить)(?!\p{L})/u;
   // «У більшости закладів удома…», «у громадськости виникли запитання» — у кого? родовий.
-  const HOLDERS = wordSet('більшости меншости громадськости молоди');
-  const OWNED = /^(?:\s+\p{L}+){0,3}\s+(?:не\s+)?(?:є|немає|нема|був|була|було|були|буде|будуть|сво\p{L}+|власн\p{L}+)(?!\p{L})/u;
+  const HOLDERS = wordSet('більшости меншости громадськости');
+  const OWNED = /^(?:(?:[ \t\u00a0]+\p{L}+){0,3}[ \t\u00a0]+(?:не[ \t\u00a0]+)?(?:є|немає|нема)|[ \t\u00a0]+(?:не[ \t\u00a0]+)?(?:завжди[ \t\u00a0]+)?(?:був|була|було|були|буде|будуть|сво\p{L}+|власн\p{L}+))(?!\p{L})/u;
 
   // Лайливі й образливі основи: перевірка ці слова знає, але варіянтом заміни їх не пропонуємо ніколи.
   const RUDE = new RegExp('^(?:(?:в|від|за|на|об|обі|о|під|по|попід|про|роз|у|чорно)?(?:с?курв|сра[клнтч]|сця|сцик|бзді|дроч|трах(?:ат|ан|н)|перд[іну]|жоп|какат|пісят)|' +
     '(?:по-)?(?:с?кацап|жид(?!ач|ич))|гівн|гімно$|гімню|гімнян|муда[кц]|мудил|підар|педераст|хохо?л$|хохля|шльондр|шлю[хш]|повія$|лярв|мінет|дебіл|кретин|ідіот|(?:напів)?з?бидл|' +
+    'гнид[аиіуо]|байстр[юя]|вирод(?:ок|к)|вилупок$|дупа$|гузно$|лайно$|стерва$|хвойда$|мразота$|проститут|путана$|дурепа$|покидьок$|вузькоок|чорномаз|імбецил|олігофрен|пеніс$|вагіна$|сперма$|' +
     'сука$|сучка$|сучий$|сучарт|нахер|нахрін|херач|падл|сволот|негр(?:$|ит|ен))', 'u');
   // Злите «не»: з цими словами воно теж пишеться окремо, а форм дієслова в них зі словника не видно.
-  const NOT_WITH = wordSet('є був буду міг можу можна треба варто слід тільки лише всі усі');
+  const NOT_WITH = wordSet('є був буду буде будете будь будьте будьмо бувши міг можу може можете жене можна треба варто слід видно дивно тільки лише всі усі завжди менше більше раз так такий такі така таке тут там твій твоя мій моя свій своя');
   // Сполуки, які часто зливають.
   const JOINED = new Map([['доречі', 'до речі'], ['вцілому', 'в цілому'], ['наврядчи', 'навряд чи'], ['всеодно', 'все одно'], ['будьласка', 'будь ласка'], ['нажаль', 'на жаль']]);
   const HYPHENS = [
@@ -122,7 +123,8 @@
     const capitalized = word => word[0] !== word[0].toLocaleLowerCase('uk');
     const isUpper = word => word.length > 1 && word === word.toLocaleUpperCase('uk') && word !== word.toLocaleLowerCase('uk');
     // «Лагуна Олена», «Балон Іван»: далі ім'я в називному відмінку (словник знає його лише з великої літери).
-    const isNameLemma = word => capitalized(word) && spell.bases(norm(word)).includes(norm(word)) && !spell.bases(norm(word).toLocaleLowerCase('uk')).length;
+    const isNameLemma = word => capitalized(word) && [norm(word), ...engine.standardForms(norm(word).toLocaleLowerCase('uk')).map(form => engine.caseLike(norm(word), form))]
+      .some(form => spell.bases(form).includes(form) && !spell.bases(form.toLocaleLowerCase('uk')).length);
     function properName(word, sentenceStart, next = '') {
       const names = capitalized(word) ? spell.bases(norm(word)).filter(capitalized) : [];
       if (sentenceStart && next && capitalized(word) && isNameLemma(next)) return true;
@@ -150,7 +152,7 @@
       // «Критерій», «рівні» (рівень), «молоді» (молодь) — іменники; дієслово («повній!») не заважає.
       const isNoun = lemma => spell.kinds(lemma).some(kind => ['m', 'f', 'n', 'plural'].includes(kind));
       const adjective = item => spell.bases(item.lower).some(lemma => spell.kinds(lemma).includes('adjective')) && (/ій$/u.test(item.lower) || !spell.bases(item.lower).some(isNoun));
-      const joined = i => i >= 0 && !words[i].protected && /^[ \t]+[«„]?$/u.test(text.slice(words[i].end, words[i + 1].start));
+      const joined = i => i >= 0 && !words[i].protected && /^[ \t\u00a0]+[«„]?$/u.test(text.slice(words[i].end, words[i + 1].start));
       // «Дві пасти», «добрі вісти» — ще й множина від «паста», «віст».
       const twin = spell.bases(lower).some(lemma => !/ь$/u.test(lemma) && isNoun(lemma));
       let many = false;
@@ -493,6 +495,10 @@
     function similar(word) {
       const lower = word.toLocaleLowerCase('uk'), rest = /^не./u.test(lower) ? lower.slice(2) : '';
       const denied = rest && accepted(rest, NOBODY);
+      if (lower === 'небудь') return []; // «хто небудь»: бракує дефіса, а не пробілу
+      // «Нмає», «нможливо»: загублено «е», тож слово без «не» каже протилежне.
+      const lost = /^н[бвгґджзклмнпрстфхцчшщ]/u.test(lower) && accepted('не' + lower.slice(1), NOBODY) ? 'не' + lower.slice(1) : '';
+      if (lost) return [capitalized(word) ? titled(lost) : lost];
       // «Непорушує» — це «не порушує»; схоже «порушує» каже протилежне, тож иншого не пропонуємо.
       if (denied && (NOT_WITH.has(rest) || isVerb(rest))) return ['не ' + rest];
       // Друге, довге коло пошуку потрібне лише тоді, коли типової помилки не знайдено.
@@ -507,6 +513,7 @@
 
     function suggestions(word, options = {}) {
       const key = norm(word);
+      if (!key) return [];
       if (!suggestionCache.has(key)) {
         suggestionCache.set(key, [...new Set(similar(key))].slice(0, 12));
         if (suggestionCache.size > 500) suggestionCache.delete(suggestionCache.keys().next().value);

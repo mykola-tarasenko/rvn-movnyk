@@ -396,3 +396,19 @@ test('варіянти для довгого й рідкісного слова 
     assert.ok(performance.now() - start < 3000, `${word}: ${Math.round(performance.now() - start)} мс`);
   }
 });
+
+test('кнопка варіянтів: злите «не» з «буде», «може», загублене «е», порожнє слово', () => {
+  for (const [word, wanted] of [['небуде', 'не буде'], ['неможе', 'не може'], ['незавжди', 'не завжди'], ['нмає', 'немає'], ['нможливо', 'неможливо']])
+    assert.deepEqual(proofreader.suggestions(word), [wanted], word);
+  assert.deepEqual(proofreader.suggestions(''), []);
+  assert.deepEqual(proofreader.suggestions('небудь'), []);
+  for (const word of ['вирадок', 'пиніс', 'лойно']) assert.ok(!proofreader.suggestions(word).some(form => /^(?:вирод|пеніс|лайн)/u.test(form)), word);
+  assert.ok(!proofreader.suggestions('сториж').includes('сториз'));
+});
+
+test('назва перед «Європа» не міняється другим проходом', () => {
+  for (const text of ['Блог Євразія виходить щодня.', 'Плян Європа готовий.', 'Діалог Європа триває.']) {
+    const once = analyze(text).text;
+    assert.equal(analyze(once).text, once, text);
+  }
+});
