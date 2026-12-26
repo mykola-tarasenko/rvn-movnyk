@@ -254,28 +254,28 @@
           const repaired = [...word.value].map(c => alphabet[c] || c).join('');
           issue(word.start, word.end, 'spelling', 'У слові змішані латинські та кириличні літери.', accepted(repaired, personal, sharedGenitive) ? [repaired] : [], { word: word.value });
         } else if (settings.spelling && !personalWord && !accepted(word.value, personal, sharedGenitive) && !knownWhole(word) && !shortened(word)) {
-          issue(word.start, word.end, 'spelling', 'Слово не знайдено в українському словнику та винятках РВН. Перевірте написання; власну назву можна додати до особистого словника.', [], { word: word.value });
+          issue(word.start, word.end, 'spelling', 'Слово не знайдено в українському словнику та винятках РВН. Можлива помилка; власну назву можна додати до особистого словника.', [], { word: word.value });
         }
         const prev = words[index - 1];
         if (settings.grammar && prev && !prev.protected && prev.lower === word.lower && contiguous(prev, word)) {
-          issue(prev.start, word.end, 'grammar', 'Можливий випадковий повтор слова. Якщо це навмисне підсилення, залиште його.', [prev.value]);
+          issue(prev.start, word.end, 'grammar', 'Можливий випадковий повтор слова. Якщо це навмисне підсилення, його можна лишити.', [prev.value]);
         }
       });
 
       if (settings.typography) for (const index of quotePairs(text, ranges).unclear)
-        issue(index, index + 1, 'punctuation', 'Прямі лапки не складаються в однозначні пари. Розставте українські самі: «…», а всередині — „…“.');
+        issue(index, index + 1, 'punctuation', 'Прямі лапки не складаються в однозначні пари. Потрібні українські: «…», а всередині — „…“.');
 
       if (settings.punctuation) {
         // A comma is suggested, never silently inserted at a conjectured clause boundary.
         matches(/(^|[.!?]\s+)(На жаль|На щастя|Без сумніву|Безперечно|По-перше|По-друге|По-третє|Отже|Будь ласка|Звичайно|Мабуть|Напевно|Наприклад|До речі|Щоправда|Як відомо|На мою думку|На нашу думку|Зрештою|Очевидно|Крім того(?! (?:що|як)))([ \t]+)(?!же?(?!\p{L}))(?=[А-Яа-яІіЇїЄєҐґ])/gimu, m => {
           const start = m.index + m[1].length;
-          issue(start, start + m[2].length, 'punctuation', 'Ймовірний вставний вислів: відокремте його комою, якщо він не є членом речення.', [m[2] + ',']);
+          issue(start, start + m[2].length, 'punctuation', 'Ймовірний вставний вислів: його відокремлюють комою, якщо він не є членом речення.', [m[2] + ',']);
         });
         // Звертання без наказового способу після нього: «Шановні колеги прошу…», «Друже маємо…».
         matches(/(^|[.!?]\s+)((?:Шановні|Дорогі|Любі)\s+(?:колеги|друзі|учасники|учасниці|партнери|волонтери|читачі|підписники)|Друже|Командо)([ \t]+)(?=[А-Яа-яІіЇїЄєҐґ])/gimu, m => {
           const start = m.index + m[1].length;
           if (/\s/u.test(m[2]) && !rules.addressEnds(words, words.findIndex(word => word.end === start + m[2].length), contiguous)) return;
-          issue(start, start + m[2].length, 'punctuation', 'Ймовірне звертання: відокремте його комами.', [m[2] + ',']);
+          issue(start, start + m[2].length, 'punctuation', 'Ймовірне звертання: його відокремлюють комами.', [m[2] + ',']);
         });
         // Будь-яке ім'я чи звертання перед наказовим способом або після привітання: «Тарасе, зроби», «Дякую, Олено».
         rules.addresses({ text, words, issue, joined: contiguous });
@@ -301,7 +301,7 @@
             let position = boundary;
             while (position > 0 && /[ \t]/u.test(text[position - 1])) position--;
             if (position === 0 || /[,;:.!?—–\n]/u.test(text[position - 1])) return;
-            issue(position, boundary, 'punctuation', 'Можлива межа частин речення. Перевірте, чи потрібна кома перед сполучником.', [', ']);
+            issue(position, boundary, 'punctuation', 'Можлива межа частин речення: перед сполучником може бракувати коми.', [', ']);
           }
         });
         matches(/(^|[.!?]\s+)([а-яіїєґ][а-яіїєґ’']*)/gu, m => {
@@ -313,7 +313,7 @@
           // Малу літеру мають рядки списку («1. купити…», «папір;»), слово після «?..» і ряд коротких питань («Скасувати? перенести?»).
           if (/^\s*\d+\.$|\.\.$/u.test(before) || /^[^\n]*;[ \t]*(?:\n|$)/u.test(text.slice(start))) return;
           if (before.endsWith('?') && (before.slice(0, -1).split(/[.!?…:«]/u).at(-1).match(/\p{L}+/gu) || []).length < 4) return;
-          issue(start, start + m[2].length, 'punctuation', 'Можливий початок речення: перевірте велику літеру.', [m[2][0].toLocaleUpperCase('uk') + m[2].slice(1)]);
+          issue(start, start + m[2].length, 'punctuation', 'Можливий початок речення: тут може бути потрібна велика літера.', [m[2][0].toLocaleUpperCase('uk') + m[2].slice(1)]);
         });
         let spare = 0;
         const stack = [], pairs = { ')': '(', ']': '[', '}': '{', '»': '«' };

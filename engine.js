@@ -97,7 +97,7 @@
     ['балад', 'баляд'], ['лагун', 'ляґун', { skip: /благун/u }], ['ландшафт', 'ляндшафт'], ['макулатур', 'макулятур'], ['номенклатур', 'номенклятур'],
     ['парламент', 'парлямент', { review: /парламентер/u }], ['плацкарт', 'пляцкарт'], ['постулат', 'постулят'], ['проклам', 'проклям'], ['флакон', 'флякон'],
     ['фламінг', 'флямінґ'], ['циферблат', 'циферблят'], ['балкон', 'балькон'], ['бухгалтер', 'бухгальтер'], ['целюлоз', 'целюльоз'],
-    ['алфавіт', 'альфабет', { review: /./u, other: 'алфавит', note: 'Путівник подає обидва написання: «альфабет» і «алфавит». Оберіть одне на весь текст.' }],
+    ['алфавіт', 'альфабет', { review: /./u, other: 'алфавит', note: 'Путівник подає обидва написання: «альфабет» і «алфавит». На весь текст потрібне одне.' }],
     // «Маратон чи марафон?»
     ['арифмет', 'аритмет'], ['коринф', 'корінт', { place: true }], ['коринт', 'корінт', { review: /./u }],
     ['афін', 'атен', { start: true, place: true, skip: /^афін(?!ськ|ян|е?ц|(?:а|у|ою|і|о)$)/u, review: /^афін(?:а|у|ою|і|о)$/u }],
@@ -690,9 +690,9 @@
     };
     const message = (THIRD_DECLENSION.has(key) ? `За РВН це слово першої відміни: ${SHIFTED.get(key).map(([, form]) => `«${form}»`).join(', ')}. ` : `За РВН «${base[0]}» — жіночого роду («${base[1]}»). `)
       + (homonym ? 'Але «залом» — ще й окреме слово (залом криги). ' : '')
-      + (ordinal ? 'Узгодьте й порядковий числівник та инші означення. ' : agree.length || agreeAfter.length || clause || participle !== null ? 'Разом з іменником змінюємо й узгоджені слова. '
-        : nominative ? 'Якщо в реченні є присудок чоловічого роду («був», «готовий»), узгодьте й його. ' : '')
-      + (readings.length > 1 ? 'Оберіть форму за відмінком: ' + readings.map(([grammaticalCase, form]) => `«${form}» — ${CASE_NAMES[grammaticalCase]}`).join(', ') + '.' : '');
+      + (ordinal ? 'Узгодити треба й порядковий числівник та инші означення. ' : agree.length || agreeAfter.length || clause || participle !== null ? 'Разом з іменником змінюємо й узгоджені слова. '
+        : nominative ? 'Якщо в реченні є присудок чоловічого роду («був», «готовий»), узгодити треба й його. ' : '')
+      + (readings.length > 1 ? 'Форма залежить від відмінка: ' + readings.map(([grammaticalCase, form]) => `«${form}» — ${CASE_NAMES[grammaticalCase]}`).join(', ') + '.' : '');
     return { review: { message: message.trim(),
       // Варіянти будуємо після проходу тексту: слова праворуч ще можуть змінитися (милозвучність).
       build: () => {
@@ -750,8 +750,8 @@
     const quoteOf = word => { if (!quotes.length) return undefined; const around = quotes.filter(quote => word.start >= quote.start && word.end <= quote.end); return around.find(quote => quote.foreign) || around.find(quote => quote.cited) || around[0]; };
     const quoteAt = words.map(quoteOf);
     // Прізвища й назви не змінюємо: велика літера всередині речення («Олена Лагуна», «партія План») або назва в лапках.
-    const NAME = 'Можлива назва чи прізвище, а їх не виправляємо. Якщо це звичайне слово, замініть.', CITED = 'Можлива цитата, а чужих слів не виправляємо.';
-    const ifOurs = (word, form) => `${CITED} Якщо це ваш текст, за РВН — „${caseLike(word.value, form)}“.`;
+    const NAME = 'Можлива назва чи прізвище, а їх не виправляємо. Якщо це звичайне слово, його варто замінити.', CITED = 'Можлива цитата, а чужих слів не виправляємо.';
+    const ifOurs = (word, form) => `${CITED} Якщо це власний текст, за РВН — „${caseLike(word.value, form)}“.`;
     const changes = [], reviews = [], pending = [], out = [], labels = [], hints = [], starts = [], kept = [];
     // Спершу корені й відмінки, а тоді милозвучність: вона залежить від уже виправлених сусідніх слів.
     words.forEach((word, index) => {
@@ -789,7 +789,7 @@
           const proper = properName(word.value, sentenceStart && !derived.quiet, words[index + 1] && /^[ \t]+$/u.test(text.slice(word.end, words[index + 1].start)) ? words[index + 1].value : '');
           const likeName = named || (!derived.place && (proper || (nameLike && !derived.initial)));
           if (!derived.review && !likeName && (common || derived.place)) { replacement = caseLike(word.value, derived.to); label = derived.label; }
-          else if (!derived.quiet || !likeName) hints[index] = { to: derived.options, message: likeName && !derived.review ? (cited ? ifOurs(word, derived.to) : NAME) : derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож вирішіть самі.` };
+          else if (!derived.quiet || !likeName) hints[index] = { to: derived.options, message: likeName && !derived.review ? (cited ? ifOurs(word, derived.to) : NAME) : derived.note || `Можливе похідне від кореня РВН (${derived.label.replace(/^[^:]+: /u, '')}). Путівник не визначає цього слова однозначно, тож рішення за автором.` };
         }
       }
       const overrides = enabled.genitiveOverrides || [];

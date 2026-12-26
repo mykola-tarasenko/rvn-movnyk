@@ -275,7 +275,7 @@
         const wanted = scale[countType];
         if (wanted !== last.lower && !(genitive && last.lower === { one: scale.fraction, few: scale.many }[countType])) report(last.start, last.end, `Після «${count.value}» уживаємо форму «${wanted}».`, [wanted]);
         const numeral = expectedNumeral(count.lower, scale.gender);
-        if (numeral && numeral !== count.lower) report(count.start, count.end, `Узгодьте форму числівника з іменником «${scale.one}» за родом.`, [numeral]);
+        if (numeral && numeral !== count.lower) report(count.start, count.end, `Числівник має узгоджуватися з іменником «${scale.one}» за родом.`, [numeral]);
       }
       if (scale || abbreviation) type = 'many';
       let nounIndex = end + 1;
@@ -346,7 +346,7 @@
       }
       if (target.lower !== correctForm.replace(/'/gu, '’')) report(target.start, target.end, REASONS[type], [correctForm]);
       const numeral = gender && !scale && expectedNumeral(last.lower, gender);
-      if (numeral && numeral !== last.lower) report(last.start, last.end, `Узгодьте форму числівника з іменником «${base}» за родом.`, [numeral]);
+      if (numeral && numeral !== last.lower) report(last.start, last.end, `Числівник має узгоджуватися з іменником «${base}» за родом.`, [numeral]);
       i = end;
     }
   }

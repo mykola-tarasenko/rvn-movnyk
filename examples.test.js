@@ -38,3 +38,9 @@ test('повторна перевірка прикладів нічого не �
     assert.equal(proofreader.analyze(once).text, once, line);
   }
 });
+
+test('пояснення підказок не звертаються до людини: їх показують і сайт, і адмінка', () => {
+  const messages = new Set(files('changes', '.tsv').flatMap(name => lines('changes', name)).flatMap(line => proofreader.analyze(line.split('\t')[0]).issues.map(item => item.message)));
+  assert.ok(messages.size > 15);
+  for (const message of messages) assert.doesNotMatch(message.replace(/«[^»]*»|„[^“]*“/gu, ''), /(?<!\p{L})(?:\p{L}+(?:іть|йте|рте|ьте)|ви|ти|ваш\p{L}*|твій|твоє?)(?!\p{L})/u);
+});

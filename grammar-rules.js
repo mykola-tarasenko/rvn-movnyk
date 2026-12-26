@@ -285,7 +285,7 @@
       available,
       // Вставні слова в середині речення; на початку речення їх перевіряє proofreader.js.
       parentheticals({ text, issue }) {
-        const message = 'Ймовірний вставний вислів: відокремте його комами, якщо він не є членом речення.';
+        const message = 'Ймовірний вставний вислів: його відокремлюють комами, якщо він не є членом речення.';
         for (const match of text.matchAll(PARENTHETICAL)) {
           const start = match.index, end = start + match[0].length;
           const before = text.slice(0, start), after = text.slice(end);
@@ -306,7 +306,7 @@
       // Дієприслівниковий зворот: «Читаючи книгу, він заснув», «Він пішов, не попрощавшись».
       participles({ text, words, issue, joined }) {
         if (!available) return;
-        const message = 'Ймовірний дієприслівниковий зворот: відокремте його комою.';
+        const message = 'Ймовірний дієприслівниковий зворот: його відокремлюють комою.';
         const comma = index => {
           let position = words[index].start;
           while (position > 0 && /[ \t]/u.test(text[position - 1])) position--;
@@ -376,7 +376,7 @@
       },
       addresses({ text, words, issue, joined }) {
         if (!available) return;
-        const message = 'Ймовірне звертання: відокремте його комами.';
+        const message = 'Ймовірне звертання: його відокремлюють комами.';
         // Звертання з 1–3 слів: [шановна] Олено [Петрівно]; «Пане» саме теж є звертанням.
         const addressAt = start => {
           const titled = ADDRESS_TITLES.has(words[start]?.lower) && words[start + 1] && joined(words[start], words[start + 1]) && addressWord(words[start + 1]);
@@ -467,7 +467,7 @@
               const wanted = current && current !== gender && !predicative && spell.forms(adjectives[0]).includes(forms[gender]) && forms[gender];
               // У «нова зустріч» і «нову зустріч» іменник однаковий, тож відмінка не вгадуємо.
               const accusative = wanted && gender === 'f' && !/[ая]$/u.test(next.lower) ? [wanted.slice(0, -1) + (/я$/u.test(wanted) ? 'ю' : 'у')] : [];
-              if (wanted) issue(word.start, word.end, 'grammar', `Перевірте узгодження означення з іменником «${next.value}» у роді та числі.`,
+              if (wanted) issue(word.start, word.end, 'grammar', `Означення має узгоджуватися з іменником «${next.value}» у роді та числі.`,
                 [wanted, ...accusative].map(form => engine.caseLike(word.value, likeWritten(word.lower, form))));
             }
           }
