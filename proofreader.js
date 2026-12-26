@@ -66,7 +66,7 @@
   // Зворотна помилка: -и в давальному, місцевому чи множині («в области», «наші можливости»). Відмінок доводить лише слово, що стоїть
   // поруч: прийменник, числівник, означення; між ними можуть бути хіба «його», «лише» тощо. Цифра не доводить: «розділ 2 повісти».
   const LOCATIVE = wordSet('у в на при по'), ACCUSATIVE = wordSet('про через'), BETWEEN = wordSet('його її їх дуже надто лише тільки навіть саме');
-  const DATIVE = wordSet('завдяки всупереч наперекір назустріч сприяти сприяє сприяють сприяв сприяла сприяння запобігти запобігає запобігати запобігання присвячений присвячена');
+  const DATIVE = wordSet('дякую дякуємо дякувати вдячний вдячна вдячні шкодить шкодять шкодити служимо служити завдяки всупереч наперекір назустріч сприяти сприяє сприяють сприяв сприяла сприяння запобігти запобігає запобігати запобігання присвячений присвячена');
   const PLURAL_BEFORE = wordSet('наші ваші їхні мої твої свої ці ті всі усі такі деякі інші инші різні дві три чотири обидві');
   const FEMININE_OBLIQUE = wordSet('цій тій моїй твоїй своїй нашій вашій всій усій самій одній');
   // «У хаті, повній радости», «люди, гідні чести»: ці означення самі керують родовим.
@@ -75,7 +75,9 @@
   const OFTEN_PLURAL = /^(?:(?:(?:не)?можлив|здібн|потужн|цінн|особлив|відом|домовлен|нов|розбіжн|властив|суперечн|закономірн|складн|(?:не)?приємн|відмінн|неточн)ости|повісти)$/u;
   // «Усі участи не брали», «у смерти свої закони» — тут родовий можливий.
   const DENIED = /^(?:\s+\p{L}+){0,3}\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|досить)(?!\p{L})/u;
-  const OWNED = /^\s+(?:не\s+)?(?:є|немає|нема|був|була|було|були|буде|будуть|сво\p{L}+|власн\p{L}+)(?!\p{L})/u;
+  // «У більшости закладів удома…», «у громадськости виникли запитання» — у кого? родовий.
+  const HOLDERS = wordSet('більшости меншости громадськости молоди');
+  const OWNED = /^(?:\s+\p{L}+){0,3}\s+(?:не\s+)?(?:є|немає|нема|був|була|було|були|буде|будуть|сво\p{L}+|власн\p{L}+)(?!\p{L})/u;
 
   // Лайливі й образливі основи: перевірка ці слова знає, але варіянтом заміни їх не пропонуємо ніколи.
   const RUDE = new RegExp('^(?:(?:в|від|за|на|об|обі|о|під|по|попід|про|роз|у|чорно)?(?:с?курв|сра[клнтч]|сця|сцик|бзді|дроч|трах(?:ат|ан|н)|перд[іну]|жоп|какат|пісят)|' +
@@ -157,7 +159,7 @@
         if (BETWEEN.has(before)) continue;
         if (FEMININE_OBLIQUE.has(before) || (/ій$/u.test(before) && adjective(words[i]))) return RULES_GENITIVE.test(before) && !(joined(i - 1) && LOCATIVE.has(words[i - 1].lower)) ? null : oblique();
         if (twin && value !== 'Руси') return null;
-        if (LOCATIVE.has(before)) return many || (['у', 'в'].includes(before) && OWNED.test(rest)) ? null : oblique();
+        if (LOCATIVE.has(before)) return many || (['у', 'в'].includes(before) && (HOLDERS.has(lower) || OWNED.test(rest))) ? null : oblique();
         if (DATIVE.has(before)) return many ? null : oblique();
         // «Про смерти» — або «смерті», або «смерть».
         if (ACCUSATIVE.has(before)) return fix(`Після «${before}» — знахідний відмінок: у множині закінчення -і, в однині закінчення немає`,
@@ -509,7 +511,7 @@
         suggestionCache.set(key, [...new Set(similar(key))].slice(0, 12));
         if (suggestionCache.size > 500) suggestionCache.delete(suggestionCache.keys().next().value);
       }
-      return [...new Set(suggestionCache.get(key).map(form => engine.edit(phraseCase(key, form), { ...options, ending: false, euphony: false }).text.replace(/'/g, '’')))].filter(form => norm(form) !== key).slice(0, 6);
+      return [...new Set(suggestionCache.get(key).map(form => engine.edit(phraseCase(key, form), { ...options, ending: false, euphony: false, known: item => spell.correct(item), properName }).text.replace(/'/g, '’')))].filter(form => norm(form) !== key).slice(0, 6);
     }
     return { analyze, suggestions };
   }
