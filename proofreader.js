@@ -63,12 +63,52 @@
     [/^/u, /^(?:як|де|куди|звідки|чому|навіщо|скільки|наскільки|хто|кого|кому|ким|коли)$/u, /^\s*,/u]
   ];
 
+  // Зворотна помилка: -и в давальному, місцевому чи множині («в области», «наші можливости»). Відмінок доводить лише слово, що стоїть
+  // поруч: прийменник, числівник, означення; між ними можуть бути хіба «його», «лише» тощо. Цифра не доводить: «розділ 2 повісти».
+  const LOCATIVE = wordSet('у в на при по'), ACCUSATIVE = wordSet('про через'), BETWEEN = wordSet('його її їх дуже надто лише тільки навіть саме');
+  const DATIVE = wordSet('завдяки всупереч наперекір назустріч сприяти сприяє сприяють сприяв сприяла сприяння запобігти запобігає запобігати запобігання присвячений присвячена');
+  const PLURAL_BEFORE = wordSet('наші ваші їхні мої твої свої ці ті всі усі такі деякі інші инші різні дві три чотири обидві');
+  const FEMININE_OBLIQUE = wordSet('цій тій моїй твоїй своїй нашій вашій всій усій самій одній');
+  // «У хаті, повній радости», «люди, гідні чести»: ці означення самі керують родовим.
+  const RULES_GENITIVE = /^(?:не)?(?:с?повн|(?:с|пере|ви|на)повнен|гідн|достойн|варт|позбавлен|спрагл|певн|[ву]певнен|свідом)/u;
+  // Инше означення в множині певне лише біля слів, звичних у множині: «широкі можливости», але «відповідальні области» — це люди.
+  const OFTEN_PLURAL = /^(?:(?:(?:не)?можлив|здібн|потужн|цінн|особлив|відом|домовлен|нов|розбіжн|властив|суперечн|закономірн|складн|(?:не)?приємн|відмінн|неточн)ости|повісти)$/u;
+  // «Усі участи не брали», «у смерти свої закони» — тут родовий можливий.
+  const DENIED = /^(?:\s+\p{L}+){0,3}\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|досить)(?!\p{L})/u;
+  const OWNED = /^\s+(?:не\s+)?(?:є|немає|нема|був|була|було|були|буде|будуть|сво\p{L}+|власн\p{L}+)(?!\p{L})/u;
+
+  // Лайливі й образливі основи: перевірка ці слова знає, але варіянтом заміни їх не пропонуємо ніколи.
+  const RUDE = new RegExp('^(?:(?:в|від|за|на|об|обі|о|під|по|попід|про|роз|у|чорно)?(?:с?курв|сра[клнтч]|сця|сцик|бзді|дроч|трах(?:ат|ан|н)|перд[іну]|жоп|какат|пісят)|' +
+    '(?:по-)?(?:с?кацап|жид(?!ач|ич))|гівн|гімно$|гімню|гімнян|муда[кц]|мудил|підар|педераст|хохо?л$|хохля|шльондр|шлю[хш]|повія$|лярв|мінет|дебіл|кретин|ідіот|(?:напів)?з?бидл|' +
+    'сука$|сучка$|сучий$|сучарт|нахер|нахрін|херач|падл|сволот|негр(?:$|ит|ен))', 'u');
+  // Злите «не»: з цими словами воно теж пишеться окремо, а форм дієслова в них зі словника не видно.
+  const NOT_WITH = wordSet('є був буду міг можу можна треба варто слід тільки лише всі усі');
+  // Сполуки, які часто зливають.
+  const JOINED = new Map([['доречі', 'до речі'], ['вцілому', 'в цілому'], ['наврядчи', 'навряд чи'], ['всеодно', 'все одно'], ['будьласка', 'будь ласка'], ['нажаль', 'на жаль']]);
+  const HYPHENS = [
+    [/^(будь|казна|хтозна)(\p{L}{2,})$/u, '$1-$2'], [/^(\p{L}{2,})(небудь|таки)$/u, '$1-$2'], [/^(із|з)(за|під|над|поза|перед|поміж)$/u, '$1-$2'],
+    [/^(по)(перше|друге|третє|четверте|п'яте|моєму|твоєму|своєму|нашому|вашому|іншому|иншому|\p{L}+[сц]ьк[иі])$/u, '$1-$2']
+  ];
+  const PREPOSITION = /^(на|до|по|за|від|під|без|для|про|при|через)(\p{L}{3,})$/u;
+  // Російські літери й зайве «ґ»: орґанізація → організація, объект → об'єкт.
+  const FOREIGN_LETTERS = [[/ъе/gu, "'є"], [/ъ/gu, "'"], [/ы/gu, 'и'], [/э/gu, 'е'], [/ё/gu, 'йо'], [/ґ/gu, 'г']];
+  // Типові помилки письма, від певнішої до сумнівнішої: [місце, чим замінити]. Щоразу міняємо одне місце.
+  const TYPICAL = [
+    [/(?<=[бпвмфркгхдтзсцнлжшч])(?=[яюєї])/gu, "'"], // памятник, обєкт, зїзд
+    [/(?<=[нлтдсзц])ьск/gu, 'ськ'], [/(?<=[нлдтсзц])(?=[бвгґджзклмнпрстфхцчшщ]|$)/gu, 'ь'], [/ь/gu, ''], // україньский, громадскість, меньше
+    [/[нтлдзсцчжш]/gu, letter => letter + letter], [/(\p{L})(?=\1)/gu, ''], // навчаня, коммісія
+    [/^з(?=[кпстфхц])/gu, 'с'], [/^с(?=[бвгґджзлмнр])/gu, 'з'], [/(?<=^(?:ро|бе|чере))с/gu, 'з'], // зпитали, сробив, росказали
+    [/нац(?=ят)/gu, 'надц'], [/(?<=[снр])(?=[снцчк])/gu, 'т'], [/(?<=[сж])т(?=[нл])/gu, ''], [/(?:тс|ц)я$/gu, 'ться'], // шістнацять, агенство, честний, станеця
+    [/дь?$/gu, 'ть'], [/дь?$/gu, 'т'], [/(?<=[бвгґджзклмнпрстфхцчш])я/gu, 'ія'], [/іі/gu, 'иї'], // мабудь, матерял, Кіів
+    [/е/gu, 'и'], [/и/gu, 'е'], [/и/gu, 'і'], [/і/gu, 'ї'], [/і/gu, 'и'], [/є/gu, 'е'], [/а/gu, 'о'], [/о/gu, 'а'] // вулеця, украінський, калеги
+  ];
+
   // Регістр цілої фрази: усі великі або лише перша літера.
   const phraseCase = (from, to) => from === from.toLocaleUpperCase('uk') ? to.toLocaleUpperCase('uk')
     : from[0] === from[0].toLocaleUpperCase('uk') ? to[0].toLocaleUpperCase('uk') + to.slice(1) : to;
 
   function create(spell) {
-    const suggestionCache = new Map();
+    const suggestionCache = new Map(), NOBODY = new Set();
     const rules = grammarRules.create(spell);
     // Похідне слово РВН (плянування, матеріялізм) приймаємо, якщо словник знає його стандартне написання.
     const knownForm = (word, form) => spell.correct(form) || spell.correct(engine.caseLike(word, form));
@@ -78,6 +118,7 @@
     // Власна назва, що збігається зі звичайним словом: село Гвардійське, газета «Марафон». На початку речення велика
     // літера нічого не каже, тож назвою вважаємо лише слово, якого немає серед звичайних основ (Гвардійське, але не Марафон).
     const capitalized = word => word[0] !== word[0].toLocaleLowerCase('uk');
+    const isUpper = word => word.length > 1 && word === word.toLocaleUpperCase('uk') && word !== word.toLocaleLowerCase('uk');
     // «Лагуна Олена», «Балон Іван»: далі ім'я в називному відмінку (словник знає його лише з великої літери).
     const isNameLemma = word => capitalized(word) && spell.bases(norm(word)).includes(norm(word)) && !spell.bases(norm(word).toLocaleLowerCase('uk')).length;
     function properName(word, sentenceStart, next = '') {
@@ -94,6 +135,39 @@
         if (correct(modern)) return true;
       }
       return false;
+    }
+
+    // Чому слово на -и (чи на -і) тут не може бути родовим однини: пояснення й заміни або null, коли певности немає.
+    function notGenitive(words, index, text, sharedGenitive) {
+      const word = words[index], { value } = word, modern = word.lower.replace(/и$/u, 'і'), lower = modern.slice(0, -1) + 'и', rest = text.slice(word.end);
+      if (!/[иі]$/u.test(word.lower) || engine.genitiveForm(modern, sharedGenitive) !== lower || !correct(modern)) return null;
+      const like = [...words.slice(0, index), { ...word, lower: modern }, ...words.slice(index + 1)];
+      if (engine.genitiveContext(like, index, text).kind === 'genitive') return null;
+      const fix = (message, ...singular) => ({ message: message + ', а -и має лише родовий однини.', forms: [value.slice(0, -1) + 'і', ...singular].map(form => isUpper(value) ? form.toLocaleUpperCase('uk') : form) });
+      const plural = () => DENIED.test(rest) ? null : fix('Тут множина: у ній закінчення -і'), oblique = () => fix('Давальний і місцевий відмінки мають закінчення -і');
+      // «Критерій», «рівні» (рівень), «молоді» (молодь) — іменники; дієслово («повній!») не заважає.
+      const isNoun = lemma => spell.kinds(lemma).some(kind => ['m', 'f', 'n', 'plural'].includes(kind));
+      const adjective = item => spell.bases(item.lower).some(lemma => spell.kinds(lemma).includes('adjective')) && (/ій$/u.test(item.lower) || !spell.bases(item.lower).some(isNoun));
+      const joined = i => i >= 0 && !words[i].protected && /^[ \t]+[«„]?$/u.test(text.slice(words[i].end, words[i + 1].start));
+      // «Дві пасти», «добрі вісти» — ще й множина від «паста», «віст».
+      const twin = spell.bases(lower).some(lemma => !/ь$/u.test(lemma) && isNoun(lemma));
+      let many = false;
+      for (let i = index - 1; joined(i); i--) {
+        const { lower: before } = words[i];
+        if (BETWEEN.has(before)) continue;
+        if (FEMININE_OBLIQUE.has(before) || (/ій$/u.test(before) && adjective(words[i]))) return RULES_GENITIVE.test(before) && !(joined(i - 1) && LOCATIVE.has(words[i - 1].lower)) ? null : oblique();
+        if (twin && value !== 'Руси') return null;
+        if (LOCATIVE.has(before)) return many || (['у', 'в'].includes(before) && OWNED.test(rest)) ? null : oblique();
+        if (DATIVE.has(before)) return many ? null : oblique();
+        // «Про смерти» — або «смерті», або «смерть».
+        if (ACCUSATIVE.has(before)) return fix(`Після «${before}» — знахідний відмінок: у множині закінчення -і, в однині закінчення немає`,
+          ...(many ? [] : /ости$/u.test(lower) ? [value.slice(0, -4) + 'ість'] : /ти$/u.test(lower) ? [value.slice(0, -1) + 'ь'] : []));
+        if (PLURAL_BEFORE.has(before)) return plural();
+        if (!/і$/u.test(before) || !adjective(words[i]) || RULES_GENITIVE.test(before)) return null;
+        if (OFTEN_PLURAL.test(lower)) return plural();
+        many = true;
+      }
+      return null;
     }
 
     // Прямі лапки замінюємо лише в рядку, де всі вони складаються в пари без вкладення: перед лівою й після правої немає
@@ -255,7 +329,8 @@
         if (word.protected || !UK.test(word.value)) return;
         if (settings.ending && engine.genitiveForm(word.lower, sharedGenitive)) {
           const context = engine.genitiveContext(words, index, text);
-          if (context.kind === 'ambiguous') issue(word.start, word.end, 'case', context.reason, [engine.caseLike(word.value, engine.genitiveForm(word.lower, sharedGenitive))]);
+          // «У своїй спроможності» — місцевий, тож про родовий не питаємо.
+          if (context.kind === 'ambiguous' && !notGenitive(words, index, text, sharedGenitive)) issue(word.start, word.end, 'case', context.reason, [engine.caseLike(word.value, engine.genitiveForm(word.lower, sharedGenitive))]);
         }
         const personalWord = personalRanges.some(r => word.start >= r.start && word.end <= r.end);
         if (settings.spelling && !personalWord && /[a-z]/iu.test(word.value)) {
@@ -361,6 +436,12 @@
       if (settings.numerals) numerals.check(text, ranges, (start, end, reason, replacements) =>
         issue(start, end, 'number', reason, replacements.map(value => engine.caseLike(text.slice(start, end), value))), spell, rules);
 
+      if (settings.ending) words.forEach((word, index) => {
+        const found = !word.protected && /и$/u.test(word.lower) && notGenitive(words, index, text, sharedGenitive);
+        // Правило числівників могло вже сказати те саме: «3 области» → «області».
+        if (found && !issues.some(item => item.type === 'number' && item.start <= word.start && item.end >= word.end)) issue(word.start, word.end, 'case', found.message, found.forms);
+      });
+
       if (settings.grammar) {
         const phrases = [
           [/згідно (?:до |з )?(наказу|статуту|рішення|договору)/giu, m => (/^с/iu.test(m[1]) ? 'згідно зі ' : 'згідно з ') + engine.caseLike(m[1], { наказу: 'наказом', статуту: 'статутом', рішення: 'рішенням', договору: 'договором' }[m[1].toLowerCase()]), '«Згідно з» вимагає орудного відмінка.'],
@@ -380,13 +461,55 @@
       return { text, changes: [...formatted.changes, ...edited.changes], issues: issues.map((item, i) => ({ ...item, id: i })), dictionaryReady: true };
     }
 
+    const lemmasOf = word => [word, ...engine.standardForms(word)].flatMap(form => spell.bases(form));
+    const isVerb = word => lemmasOf(word).some(lemma => /(?:ти|тися|тись)$/u.test(lemma)
+        // Безособові й неповні дієслова словник подає самими формами: «вистачає», «довелося», «могла».
+        || (lemma === word && !spell.inflected(lemma) && /(?:ся|сь|є|[уюаяиї]ть|л[аоиі]|[еєи]мо|[еєи]ш)$/u.test(lemma)));
+    const isRude = text => text.split(/[\s-]/u).concat(text).some(word => {
+      const lemmas = spell.bases(word.toLocaleLowerCase('uk'));
+      return !lemmas.includes('гімн') && lemmas.some(lemma => RUDE.test(lemma));
+    });
+    const titled = word => word[0].toLocaleUpperCase('uk') + word.slice(1);
+    // Варіянти без пошуку: спершу злиті слова, далі слово з однією типовою помилкою письма.
+    function quickVariants(word) {
+      const lower = word.toLocaleLowerCase('uk'), title = capitalized(word), found = [];
+      const known = form => accepted(form, NOBODY);
+      const put = form => {
+        if (known(form)) { if (form !== lower) found.push(form); }
+        else if (title && accepted(titled(form), NOBODY)) found.push(titled(form));
+      };
+      if (JOINED.has(lower)) found.push(JOINED.get(lower));
+      for (const [pattern, to] of HYPHENS) if (pattern.test(lower)) put(lower.replace(pattern, to));
+      const plain = FOREIGN_LETTERS.reduce((form, [from, to]) => form.replace(from, to), lower);
+      for (const form of new Set([lower, plain])) put(form);
+      for (const [pattern, to] of TYPICAL) for (const form of new Set([lower, plain])) for (const { 0: from, index } of form.matchAll(pattern))
+        put(form.slice(0, index) + (typeof to === 'string' ? to : to(from)) + form.slice(index + from.length));
+      const [, preposition, rest] = lower.match(PREPOSITION) || [];
+      if (rest && known(rest) && !isVerb(rest)) found.push(preposition + ' ' + rest);
+      return found;
+    }
+    function similar(word) {
+      const lower = word.toLocaleLowerCase('uk'), rest = /^не./u.test(lower) ? lower.slice(2) : '';
+      const denied = rest && accepted(rest, NOBODY);
+      // «Непорушує» — це «не порушує»; схоже «порушує» каже протилежне, тож иншого не пропонуємо.
+      if (denied && (NOT_WITH.has(rest) || isVerb(rest))) return ['не ' + rest];
+      // Друге, довге коло пошуку потрібне лише тоді, коли типової помилки не знайдено.
+      const quick = quickVariants(word), opposite = denied ? lemmasOf(rest) : [], found = [...quick, ...spell.suggest(word, quick.length ? 0 : undefined)];
+      const [, preposition, noun] = lower.match(/^([вуз])(\p{L}{4,})$/u) || [];
+      if (noun && accepted(noun, NOBODY) && !isVerb(noun)) found.push(preposition + ' ' + noun);
+      // «Пра'», «авто-» словник знає лише як частини слів.
+      return found.filter(form => !/['-]$/u.test(form) && !isRude(form) && !spell.bases(form.toLocaleLowerCase('uk')).some(lemma => opposite.includes(lemma)))
+        // Прізвище, знайдене з малої літери, nspell віддає самими великими.
+        .map(form => isUpper(form) && !isUpper(word) && spell.correct(titled(form.toLocaleLowerCase('uk'))) ? titled(form.toLocaleLowerCase('uk')) : form);
+    }
+
     function suggestions(word, options = {}) {
       const key = norm(word);
       if (!suggestionCache.has(key)) {
-        suggestionCache.set(key, spell.suggest(key).slice(0, 12));
+        suggestionCache.set(key, [...new Set(similar(key))].slice(0, 12));
         if (suggestionCache.size > 500) suggestionCache.delete(suggestionCache.keys().next().value);
       }
-      return [...new Set(suggestionCache.get(key).map(w => engine.edit(w, { ...options, ending: false, euphony: false }).text))].filter(w => w !== word).slice(0, 6);
+      return [...new Set(suggestionCache.get(key).map(form => engine.edit(phraseCase(key, form), { ...options, ending: false, euphony: false }).text.replace(/'/g, '’')))].filter(form => norm(form) !== key).slice(0, 6);
     }
     return { analyze, suggestions };
   }
