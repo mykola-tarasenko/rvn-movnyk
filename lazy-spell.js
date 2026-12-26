@@ -5,6 +5,10 @@
 const nspell = require('nspell');
 
 const NO_RULES = [];
+// Прапорець .aff — це зразок відмінювання, тож він уже каже частину мови й рід основи: X — дієслово, j — прикметник,
+// % — жіночий рід. Прапорці прізвищ і займенників (C, H, R, q) про це нічого не кажуть, тому їх тут немає.
+const KINDS = new Map(Object.entries({ verb: "XYytOLNJZl']=M^>7)", adjective: 'j+Ee_', m: '1034`"(:$2@zI*KuwxsgdB86', f: '%;<hkW9AmD-!F?Pi', n: 'QSTrb[V.&fUva\\', plural: 'pnoc{' })
+  .flatMap(([kind, list]) => [...list].map(flag => [flag, kind])));
 
 function createSpell(aff, dic) {
   const spell = nspell(aff);
@@ -90,6 +94,7 @@ function createSpell(aff, dic) {
   spell.bases = word => typeof word === 'string' ? bases(word) : [];
   spell.forms = forms;
   spell.inflected = word => (stems.get(word) || NO_RULES).length > 0;
+  spell.kinds = word => [...new Set((stems.get(word) || NO_RULES).map(flag => KINDS.get(flag)).filter(Boolean))];
   spell.data = new Proxy(Object.create(null), {
     get: (_, word) => lookup(word),
     has: (_, word) => lookup(word) !== undefined
