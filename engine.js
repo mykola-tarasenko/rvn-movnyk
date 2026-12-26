@@ -114,7 +114,7 @@
     ['гранад', 'ґранад', { place: true }], ['чикаг', 'чікаґ', { place: true }], ['чиказ', 'чіказ', { place: true }], ['гнейс', 'ґнайс'],
     ['аравій', 'арабій', { review: /./u, place: true }], ['вакх', 'бакх', { skip: /вакхаб/u, place: true }], ['фіванськ', 'тебанськ', { review: /./u }],
     ['алебастр', 'алябастр'],
-    ['варвар', 'барбар', { skip: /варвар(?:ин|ук|юк|о-|ович|івк|івськ|івна)/u, quiet: true }],
+    ['варвар', 'барбар', { skip: /варвар(?:ин|ук|юк|о-|о$|ович|івк|івськ|івна)/u, quiet: true }],
     ['балоту', 'бальоту'], ['локаут', 'льокавт'],
     ['фланел', 'флянел', { skip: /фланел(?:ь|лю|ей)$/u }], ['галантере', 'ґалянтері'], ['іслам', 'іслям', { skip: /крісл|біслам|ісламабад/u, quiet: true }], ['калабрій', 'калябрій', { place: true }],
     ['латифунд', 'лятифунд'], ['лафет', 'ляфет'], ['плац', 'пляц', { skip: /плаце|плацкарт/u, review: /плацдарм|плацик/u }], ['скарлатин', 'шкарлятин'], ['шлафрок', 'шляфрок'],
@@ -130,14 +130,14 @@
     ['клуб', 'клюб', {
       skip: /клуб(?!(?:|у|ом|і|е|и|ів|ові|ам|ами|ах)(?!\p{L})|н|івськ|ів(?:ець|ц)|ер[кцо]|и[кщ])|(?:без|гостро|криво)клуб|^клубівц/u, review: /^клуб(?:(?:и|ів|ові|ам|ами|ах)$|и[кщ])/u,
       near: (before, after) => /\p{L}-$/u.test(before) ? true : /^\s+(?:\p{L}+(?:ого|ої)\s+){0,2}(?:диму|пари|пилу|пилюки|куряви|кіптяви|туману)(?!\p{L})/iu.test(after)
-        || /(?<!\p{L})(?:дим|пара|пил|пилюка|курява|туман)\s+(?:\p{L}+\s+){0,2}$/iu.test(before) ? false : null,
+        || /(?<!\p{L})(?:дим|пил|пилюка|курява|туман)\s+(?:\p{L}+\s+){0,2}$/iu.test(before) ? false : null,
       note: 'Якщо це товариство чи заклад, за РВН — „клюб“. Клуби диму й клубова кістка лишаються як є.'
     }],
     // Загальні правила стоять після коренів: корінь міняє й инші літери («амоніяк», «ґлядіятор»).
-    // «Marketing»: -инґ, -інґ і похідні (маркетинґовий, мітинґувати, серфінґіст). Цинга, вікінг, чуринга — не англійський наросток.
+    // «Marketing»: -инґ, -інґ і похідні (маркетинґовий, мітинґувати, серфінґіст). Цинга, вікінг, чуринга, пінг-понг — не цей наросток.
     ['нг', 'нґ', {
       pattern: /(?<=[иі])нг(?=(?:|а|у|ові|ом|і|е|и|ів|ам|ами|ах)(?!\p{L})|ов|у[вюєй]|іст)|(?<=лізи|рейти|спари|шопі)нг(?=[оп])|(?<=сві)нг(?=ер)|(?<=міти|камі)нг(?=а)/gu,
-      skip: /(?:^|ти)цинг|^вікінг|чуринг|тюринг/u, names: /^(?:держ|євраз|київ|укр)/u
+      skip: /(?:^|ти)цинг|^вікінг|^пінг$|чуринг|тюринг/u, names: /^(?:держ|євраз|київ|укр)/u
     }],
     // IA — ІЯ, IU — ІЮ («Матеріял, радіюс»). «Авіа-» й «медіа-» — так само перед голосним («авіяексперт») і в кінці («соцмедія»).
     // Не чіпаємо межі частин слова (мініавтобус, поліамід, тіамін, міліампер, бактеріурія), абревіятур і слів, про які джерела
@@ -281,8 +281,8 @@
     if (/(?:ав|яв|ив|ув)$/u.test(lower) && lower.length > 2) return lower.slice(0, -1) + 'ла';
     return null;
   }
-  const SHIFTED_COMPOUND = /^(аван|авдієнц|аудієнц|бізнес|відео|віп|кіно|стереокіно|конференц|кур|маш|прес|род|спорт|танц|економ|екстра|еліт|євро|майстер|мета|над|під|преміум|псевдо|спец|супер|пів)((?:клас|зал)\p{L}*)$/u;
-  const FLEET_COMPOUND = /^(авіа|гідро|космо|мор|порто|річ|торг)(флот\p{L}*)$/u;
+  const SHIFTED_COMPOUND = /^(аван|авдієнц|аудієнц|бізнес|відео|віп|кіно|стереокіно|конференц|кур|маш|прес|род|спорт|танц|економ|екстра|еліт|[єе]вро|майстер|меді[ая]|мета|над|під|премі[ую]м|псевдо|спец|супер|пів)((?:клас|зал)\p{L}*)$/u;
+  const FLEET_COMPOUND = /^(аві[ая]|гідро|космо|мор|порто|річ|торг)(флот\p{L}*)$/u;
   const shiftedCompound = lower => lower.match(SHIFTED_COMPOUND) || lower.match(FLEET_COMPOUND);
 
   const GENITIVE = new Map([
@@ -612,7 +612,8 @@
   function shiftedParts(lower) {
     if (SHIFTED.has(lower)) return { prefix: '', key: lower };
     const match = shiftedCompound(lower);
-    return match && SHIFTED.has(match[2]) ? { prefix: match[1], key: match[2] } : null;
+    // Перша частина теж має написання РВН: «євроклас» → «еврокляса», «авіафлот» → «авіяфльота».
+    return match && SHIFTED.has(match[2]) ? { prefix: rootForm(match[1])?.to || match[1], key: match[2] } : null;
   }
   // Дієслово перед іменником у множині, інфінітиві чи 1–2 особі вимагає додатка (знахідний): «провели майстер-клас».
   // Після іменника — множина чи безособова форма: «Зал прикрасили», «Зал прикрашено». Прислівники («активно», «просто») сюди не входять.
@@ -789,6 +790,12 @@
     // own — особистий словник: слова й сполуки, яких не чіпати.
     const words = tokenize(text), own = ownWords(words, text, options.own);
     const ukrainian = word => { const lower = word.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'"); return known(lower) || accepted.has(lower) || standardForms(lower).some(known) || shiftedSources(lower).some(known); };
+    // Частину складного слова через дефіс словник може знати лише в цілому слові («соціал-демократ») або як прикметник («європейсько-український»).
+    const knownWithHyphen = word => {
+      if (text[word.end] !== '-' && text[word.start - 1] !== '-') return false;
+      const before = /(?:[\p{L}'’ʼ]+-)+$/u.exec(text.slice(Math.max(0, word.start - 40), word.start)), after = /^(?:-[\p{L}'’ʼ]+)+/u.exec(text.slice(word.end, word.end + 40));
+      return known(((before?.[0] || '') + word.lower + (after?.[0] || '')).toLocaleLowerCase('uk')) || (Boolean(after) && FIRST_PART.test(word.lower) && known(word.lower.slice(0, -1) + 'ий'));
+    };
     const quotes = quotedFragments(text, ukrainian);
     const quoteOf = word => { if (!quotes.length) return undefined; const around = quotes.filter(quote => word.start >= quote.start && word.end <= quote.end); return around.find(quote => quote.foreign) || around.find(quote => quote.cited) || around[0]; };
     const quoteAt = words.map(quoteOf);
@@ -826,8 +833,7 @@
       } else {
         const derived = rootForm(word.lower, enabled);
         // Слово, яке словник знає лише з великої літери, — власна назва: тільки підказка.
-        const common = derived && (known(word.lower) || (mediaPart(word.lower) && ukrainian(mediaPart(word.lower)))
-          || (text[word.end] === '-' && FIRST_PART.test(word.lower) && known(word.lower.slice(0, -1) + 'ий')));
+        const common = derived && (known(word.lower) || (mediaPart(word.lower) && ukrainian(mediaPart(word.lower))) || knownWithHyphen(word));
         const name = derived && !common && derived.names && known(word.value.replace(/[’ʼ]/g, "'"));
         const around = (common || name) && derived.near ? derived.near(text.slice(Math.max(0, word.start - 40), word.start), text.slice(word.end, word.end + 50)) : null;
         if ((common || name) && around !== false) {
