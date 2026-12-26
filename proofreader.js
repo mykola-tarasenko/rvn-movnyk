@@ -63,12 +63,38 @@
     [/^/u, /^(?:як|де|куди|звідки|чому|навіщо|скільки|наскільки|хто|кого|кому|ким|коли)$/u, /^\s*,/u]
   ];
 
+  // Лайливі й образливі основи: перевірка ці слова знає, але варіянтом заміни їх не пропонуємо ніколи.
+  const RUDE = new RegExp('^(?:(?:в|від|за|на|об|обі|о|під|по|попід|про|роз|у|чорно)?(?:с?курв|сра[клнтч]|сця|сцик|бзді|дроч|трах(?:ат|ан|н)|перд[іну]|жоп|какат|пісят)|' +
+    '(?:по-)?(?:с?кацап|жид(?!ач|ич))|гівн|гімно$|гімню|гімнян|муда[кц]|мудил|підар|педераст|хохо?л$|хохля|шльондр|шлю[хш]|повія$|лярв|мінет|дебіл|кретин|ідіот|(?:напів)?з?бидл|' +
+    'сука$|сучка$|сучий$|сучарт|нахер|нахрін|херач|падл|сволот|негр(?:$|ит|ен))', 'u');
+  // Злите «не»: з цими словами воно теж пишеться окремо, а форм дієслова в них зі словника не видно.
+  const NOT_WITH = wordSet('є був буду міг можу можна треба варто слід тільки лише всі усі');
+  // Сполуки, які часто зливають.
+  const JOINED = new Map([['доречі', 'до речі'], ['вцілому', 'в цілому'], ['наврядчи', 'навряд чи'], ['всеодно', 'все одно'], ['будьласка', 'будь ласка'], ['нажаль', 'на жаль']]);
+  const HYPHENS = [
+    [/^(будь|казна|хтозна)(\p{L}{2,})$/u, '$1-$2'], [/^(\p{L}{2,})(небудь|таки)$/u, '$1-$2'], [/^(із|з)(за|під|над|поза|перед|поміж)$/u, '$1-$2'],
+    [/^(по)(перше|друге|третє|четверте|п'яте|моєму|твоєму|своєму|нашому|вашому|іншому|иншому|\p{L}+[сц]ьк[иі])$/u, '$1-$2']
+  ];
+  const PREPOSITION = /^(на|до|по|за|від|під|без|для|про|при|через)(\p{L}{3,})$/u;
+  // Російські літери й зайве «ґ»: орґанізація → організація, объект → об'єкт.
+  const FOREIGN_LETTERS = [[/ъе/gu, "'є"], [/ъ/gu, "'"], [/ы/gu, 'и'], [/э/gu, 'е'], [/ё/gu, 'йо'], [/ґ/gu, 'г']];
+  // Типові помилки письма, від певнішої до сумнівнішої: [місце, чим замінити]. Щоразу міняємо одне місце.
+  const TYPICAL = [
+    [/(?<=[бпвмфркгхдтзсцнлжшч])(?=[яюєї])/gu, "'"], // памятник, обєкт, зїзд
+    [/(?<=[нлтдсзц])ьск/gu, 'ськ'], [/(?<=[нлдтсзц])(?=[бвгґджзклмнпрстфхцчшщ]|$)/gu, 'ь'], [/ь/gu, ''], // україньский, громадскість, меньше
+    [/[нтлдзсцчжш]/gu, letter => letter + letter], [/(\p{L})(?=\1)/gu, ''], // навчаня, коммісія
+    [/^з(?=[кпстфхц])/gu, 'с'], [/^с(?=[бвгґджзлмнр])/gu, 'з'], [/(?<=^(?:ро|бе|чере))с/gu, 'з'], // зпитали, сробив, росказали
+    [/нац(?=ят)/gu, 'надц'], [/(?<=[снр])(?=[снцчк])/gu, 'т'], [/(?<=[сж])т(?=[нл])/gu, ''], [/(?:тс|ц)я$/gu, 'ться'], // шістнацять, агенство, честний, станеця
+    [/дь?$/gu, 'ть'], [/дь?$/gu, 'т'], [/(?<=[бвгґджзклмнпрстфхцчш])я/gu, 'ія'], [/іі/gu, 'иї'], // мабудь, матерял, Кіів
+    [/е/gu, 'и'], [/и/gu, 'е'], [/и/gu, 'і'], [/і/gu, 'ї'], [/і/gu, 'и'], [/є/gu, 'е'], [/а/gu, 'о'], [/о/gu, 'а'] // вулеця, украінський, калеги
+  ];
+
   // Регістр цілої фрази: усі великі або лише перша літера.
   const phraseCase = (from, to) => from === from.toLocaleUpperCase('uk') ? to.toLocaleUpperCase('uk')
     : from[0] === from[0].toLocaleUpperCase('uk') ? to[0].toLocaleUpperCase('uk') + to.slice(1) : to;
 
   function create(spell) {
-    const suggestionCache = new Map();
+    const suggestionCache = new Map(), NOBODY = new Set();
     const rules = grammarRules.create(spell);
     // Похідне слово РВН (плянування, матеріялізм) приймаємо, якщо словник знає його стандартне написання.
     const knownForm = (word, form) => spell.correct(form) || spell.correct(engine.caseLike(word, form));
@@ -78,6 +104,7 @@
     // Власна назва, що збігається зі звичайним словом: село Гвардійське, газета «Марафон». На початку речення велика
     // літера нічого не каже, тож назвою вважаємо лише слово, якого немає серед звичайних основ (Гвардійське, але не Марафон).
     const capitalized = word => word[0] !== word[0].toLocaleLowerCase('uk');
+    const isUpper = word => word.length > 1 && word === word.toLocaleUpperCase('uk') && word !== word.toLocaleLowerCase('uk');
     // «Лагуна Олена», «Балон Іван»: далі ім'я в називному відмінку (словник знає його лише з великої літери).
     const isNameLemma = word => capitalized(word) && spell.bases(norm(word)).includes(norm(word)) && !spell.bases(norm(word).toLocaleLowerCase('uk')).length;
     function properName(word, sentenceStart, next = '') {
@@ -379,13 +406,55 @@
       return { text, changes: [...formatted.changes, ...edited.changes], issues: issues.map((item, i) => ({ ...item, id: i })), dictionaryReady: true };
     }
 
+    const lemmasOf = word => [word, ...engine.standardForms(word)].flatMap(form => spell.bases(form));
+    const isVerb = word => lemmasOf(word).some(lemma => /(?:ти|тися|тись)$/u.test(lemma)
+        // Безособові й неповні дієслова словник подає самими формами: «вистачає», «довелося», «могла».
+        || (lemma === word && !spell.inflected(lemma) && /(?:ся|сь|є|[уюаяиї]ть|л[аоиі]|[еєи]мо|[еєи]ш)$/u.test(lemma)));
+    const isRude = text => text.split(/[\s-]/u).concat(text).some(word => {
+      const lemmas = spell.bases(word.toLocaleLowerCase('uk'));
+      return !lemmas.includes('гімн') && lemmas.some(lemma => RUDE.test(lemma));
+    });
+    const titled = word => word[0].toLocaleUpperCase('uk') + word.slice(1);
+    // Варіянти без пошуку: спершу злиті слова, далі слово з однією типовою помилкою письма.
+    function quickVariants(word) {
+      const lower = word.toLocaleLowerCase('uk'), title = capitalized(word), found = [];
+      const known = form => accepted(form, NOBODY);
+      const put = form => {
+        if (known(form)) { if (form !== lower) found.push(form); }
+        else if (title && accepted(titled(form), NOBODY)) found.push(titled(form));
+      };
+      if (JOINED.has(lower)) found.push(JOINED.get(lower));
+      for (const [pattern, to] of HYPHENS) if (pattern.test(lower)) put(lower.replace(pattern, to));
+      const plain = FOREIGN_LETTERS.reduce((form, [from, to]) => form.replace(from, to), lower);
+      for (const form of new Set([lower, plain])) put(form);
+      for (const [pattern, to] of TYPICAL) for (const form of new Set([lower, plain])) for (const { 0: from, index } of form.matchAll(pattern))
+        put(form.slice(0, index) + (typeof to === 'string' ? to : to(from)) + form.slice(index + from.length));
+      const [, preposition, rest] = lower.match(PREPOSITION) || [];
+      if (rest && known(rest) && !isVerb(rest)) found.push(preposition + ' ' + rest);
+      return found;
+    }
+    function similar(word) {
+      const lower = word.toLocaleLowerCase('uk'), rest = /^не./u.test(lower) ? lower.slice(2) : '';
+      const denied = rest && accepted(rest, NOBODY);
+      // «Непорушує» — це «не порушує»; схоже «порушує» каже протилежне, тож иншого не пропонуємо.
+      if (denied && (NOT_WITH.has(rest) || isVerb(rest))) return ['не ' + rest];
+      // Друге, довге коло пошуку потрібне лише тоді, коли типової помилки не знайдено.
+      const quick = quickVariants(word), opposite = denied ? lemmasOf(rest) : [], found = [...quick, ...spell.suggest(word, quick.length ? 0 : undefined)];
+      const [, preposition, noun] = lower.match(/^([вуз])(\p{L}{4,})$/u) || [];
+      if (noun && accepted(noun, NOBODY) && !isVerb(noun)) found.push(preposition + ' ' + noun);
+      // «Пра'», «авто-» словник знає лише як частини слів.
+      return found.filter(form => !/['-]$/u.test(form) && !isRude(form) && !spell.bases(form.toLocaleLowerCase('uk')).some(lemma => opposite.includes(lemma)))
+        // Прізвище, знайдене з малої літери, nspell віддає самими великими.
+        .map(form => isUpper(form) && !isUpper(word) && spell.correct(titled(form.toLocaleLowerCase('uk'))) ? titled(form.toLocaleLowerCase('uk')) : form);
+    }
+
     function suggestions(word, options = {}) {
       const key = norm(word);
       if (!suggestionCache.has(key)) {
-        suggestionCache.set(key, spell.suggest(key).slice(0, 12));
+        suggestionCache.set(key, [...new Set(similar(key))].slice(0, 12));
         if (suggestionCache.size > 500) suggestionCache.delete(suggestionCache.keys().next().value);
       }
-      return [...new Set(suggestionCache.get(key).map(w => engine.edit(w, { ...options, ending: false, euphony: false }).text))].filter(w => w !== word).slice(0, 6);
+      return [...new Set(suggestionCache.get(key).map(form => engine.edit(phraseCase(key, form), { ...options, ending: false, euphony: false }).text.replace(/'/g, '’')))].filter(form => norm(form) !== key).slice(0, 6);
     }
     return { analyze, suggestions };
   }
