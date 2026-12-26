@@ -7,7 +7,59 @@
   const UK = /[а-яіїєґ]/iu;
   const norm = word => word.normalize('NFC').replace(/[’ʼ`]/g, "'").replace(/\u0301/g, '');
   const DEFAULTS = { initial: true, loans: true, ending: true, euphony: true, typography: true, spelling: true, punctuation: true, grammar: true, numerals: true };
-  const SMILE = String.raw`(?:\p{Regional_Indicator}{2}|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*|[:;]-?[)(DPp])`;
+  // Знаки ©, ®, ™ — не смайлики; «Тел.:(048)», «Список:Dima», «:point_down:» — теж.
+  const SMILE = String.raw`(?:\p{Regional_Indicator}{2}|(?![©®™])\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*|[:;]-?\)|[:;]-?[(DPp](?![\p{L}\d_]))`;
+
+  const wordSet = list => new Set(list.split(' '));
+  // Скорочення з крапкою: не «невідоме слово» й не кінець речення. Одну літеру (р., Ю., т. в. о.) приймаємо завжди.
+  const ABBREVIATIONS = wordSet('абз акад англ арк бл бульв буд вип вул год гр грн див доц дод зам заст зб зв ім ін інж каб кв кг кін км ' +
+    'кн коп корп лат млн млрд мм напр нар нім обл оз оп оф пер пл пом поч пор пп прим пров просп проф ред рис рос розд рр св сек сс ст стор табл тел тис укр упоряд хв');
+  const isAbbreviation = word => word.length === 1 || ABBREVIATIONS.has(word.toLocaleLowerCase('uk'));
+
+  // Діапазон чисел чи щось инше: «Гаряча лінія 15-35», «Боїнг 737-800», «кабінет 5-12» і «о 18-30» — не діапазони.
+  const NOT_RANGE_AFTER = /(?<!\p{L})(?:тел|телефон\p{L}*|(?:за)?телефонуйте|(?:за)?дзвоніть|ліні[яїюєй]\p{L}*|номер(?:а|у|і|ом)?|(?:контакт-)?центр(?:у|і|ом)?|рахун(?:ок|ку|ком)|модел[ьі]|артикул\p{L}*|кімнат[аіиу]|авдиторі[яїю]|аудиторі[яїю]|каб|кабінет(?:у|і)?|офіс(?:у|і)?|боїнг\p{L}*|boeing|о|об)\.?\s*$/iu;
+  const COUNTED = /^\s*(?:[%°₴$€]|(?:р|рр|ст|хв|год|сек|дн|міс|грн|тис|млн|млрд|км|м|см|кг|г|л|осіб|особ(?:а|и|ам|ами|ах)|раз(?:и|ів)?)(?!\p{L})|(?:ро[кц]|століт|люд|чолов|учасни|волонтер|хвил|годин|секунд|дн[іяю]|тиж|місяц|грив|тисяч|мільйон|відсот|сторін|кляс|клас|градус)\p{L}*)/iu;
+  const CLOCK_AFTER = /(?<!\p{L})(?:з|із|від|до|після|на)\s*$/iu;
+  const CLOCK_ENDS = /^(?:\s*(?:$|[.,;:!?)»…—–\n])|\s+(?:до|по|та|і|й|у|в|на|біля|за)(?!\p{L}))/u;
+  const SHORT_PHONES = new Set(['15-35']);
+  function isRange(from, sign, to, before, after) {
+    // «У 2025 — 3000 учасників», «модуль 2 — 11 відео»: довге тире з пробілами стоїть між частинами речення.
+    if (/—/u.test(sign) && sign.length > 1) return false;
+    if (sign.length > 1 && /^(?:19|20)\d\d$/u.test(from) && !/^(?:19|20|21)\d\d$/u.test(to)) return false;
+    if (COUNTED.test(after)) return true;
+    if (NOT_RANGE_AFTER.test(before)) return false;
+    if (SHORT_PHONES.has(from + '-' + to)) return /(?<!\p{L})(?:сторін\p{L}+|стор|с|вік\p{L}*|рок\p{L}+|від|кабінети)\.?\s*$/iu.test(before);
+    return !(/^(?:[01]?\d|2[0-3])$/u.test(from) && /^[0-5]\d$/u.test(to) && CLOCK_AFTER.test(before) && CLOCK_ENDS.test(after));
+  }
+  // «9г кляса», «буд. 5г», «вул. Садова, 5г»: літера кляси чи будинку, а не грами.
+  const HOUSE_BEFORE = /(?<!\p{L})(?:(?:[Бб]уд(?:ин\p{L}+)?|кв|[Кк]орп(?:ус\p{L}*)?)\.?|[Кк]л[ая]с\p{L}*|[Гг]руп\p{L}+|(?:[Вв]ул(?:иц\p{L}+)?|[Пп]росп(?:ект\p{L}*)?|[Пп]ров(?:ул\p{L}+)?|[Бб]ульв(?:ар\p{L}*)?)\.?\s+\p{Lu}[^,\n]{1,40},?)\s*\d*$/u;
+
+  // Перед сполучником чи сполучним словом кома потрібна не завжди (правопис, § 158, ч. 2, п. 3).
+  const NO_COMMA_AFTER = wordSet('і й та або чи ні не лише тільки саме якраз будь а але бо проте однак навіть ось ну що щоб хіба майже навряд хай нехай особливо зокрема принаймні');
+  // Після цих — лише якщо далі не «але», «бо», «щоб»: «мало що вміє», але «багато, але дарма».
+  const NO_COMMA_AFTER_ADVERB = wordSet('то мало багато рідко поки щойно дарма хоч');
+  const NO_COMMA_AFTER_PREPOSITION = wordSet('в у на за про до від з із зі по при над під через для без о об крізь перед між після серед біля щодо завдяки');
+  const ALWAYS_SEPARATED = wordSet('але проте однак бо щоб оскільки');
+  const INTERROGATIVES = wordSet('хто кого кому ким що чого чому чим де куди звідки як');
+  // Вислови, яких кома не розриває: що стоїть перед сполучником, сам сполучник, що після нього.
+  const GLUED = [
+    // «не те що», «тим більше що», «хай там що», «бог знає що»
+    [/(?<!\p{L})(?:не те|(?:не)?хай там|тим (?:більш|більше|паче)|(?:бог|біс|чорт) знає|хтозна)\s+$/iu, /^/u, /^/u],
+    // «є що обговорити», «матимеш що відповісти»
+    [/(?<!\p{L})(?:є|немає|нема|має|маю|маєш|маємо|маєте|мають|мав|мала|мали|матим\p{L}+|було|буде|знайд\p{L}+)\s+$/iu, /^(?:що|коли)$/u, /^\s+(?:[\p{L}’']+\s+)?\p{L}+ти(?:ся|сь)?(?!\p{L})/u],
+    // «робив що міг»
+    [/(?<!\p{L})роб\p{L}+\s+$/iu, /^що$/u, /^\s+(?:міг|могла|могли|мож\p{L}+|хоч\p{L}+|треба)(?!\p{L})/u],
+    // «Вам що треба?», «Ви що робите?»: головної частини перед «що» немає.
+    [/(?:^|[,:—–(«]\s*)(?:я|ти|він|вона|воно|ми|ви|вони|мені|тобі|йому|їй|нам|вам|їм)\s+$/iu, /^що$/u, /^/u],
+    // «хоча б», «як мінімум», «куди більше», «що-небудь», «коли завгодно»
+    [/^/u, /^хоча$/u, /^\s+(?:б|би)(?!\p{L})/u],
+    [/^/u, /^як$/u, /^\s+(?:мінімум|максимум|правило|слід)(?!\p{L})/u],
+    [/^/u, /^куди$/u, /^\s+(?:більш|менш|кращ|гірш|\p{L}+іш)/u],
+    [/^/u, /^/u, /^(?:-|\s+(?:завгодно|попало|попадя)(?!\p{L}))/u],
+    // Одиничне слово: «не пояснив навіщо», «домовилися коли, а не де».
+    [/^/u, /^(?!але$|проте$|однак$|бо$)/u, /^\s*(?:$|[.;:!?…»)\]—–])/u],
+    [/^/u, /^(?:як|де|куди|звідки|чому|навіщо|скільки|наскільки|хто|кого|кому|ким|коли)$/u, /^\s*,/u]
+  ];
 
   function create(spell) {
     const suggestionCache = new Map();
@@ -38,16 +90,16 @@
       return false;
     }
 
-    // Прямі лапки замінюємо лише в рядку, де всі вони складаються в пари без вкладення: ліва — після пробілу чи дужки,
-    // права — перед пробілом або розділовим знаком. Дюйми (24" монітор), вкладені й непарні лапки не чіпаємо.
+    // Прямі лапки замінюємо лише в рядку, де всі вони складаються в пари без вкладення: перед лівою й після правої немає
+    // ні літери, ні цифри. Дюйми (24" монітор), вкладені й непарні лапки не чіпаємо.
     function quotePairs(text, ranges) {
       const pairs = new Set(), unclear = [];
       let lineStart = 0;
       for (const line of text.split('\n')) {
         const marks = [...line.matchAll(/"/gu)].map(match => lineStart + match.index).filter(index => !ranges.some(r => index >= r.start && index < r.end));
         lineStart += line.length + 1;
-        const opens = index => /^(?:|[\s([{])$/u.test(text[index - 1] ?? '') && /[^\s"]/u.test(text[index + 1] ?? '');
-        const closes = index => /^(?:|[\s.,;:!?…)\]}—–])$/u.test(text[index + 1] ?? '') && /[^\s"]/u.test(text[index - 1] ?? '');
+        const opens = index => !/[\p{L}\p{N}]/u.test(text[index - 1] ?? '') && /[^\s"]/u.test(text[index + 1] ?? '');
+        const closes = index => !/[\p{L}\p{N}]/u.test(text[index + 1] ?? '') && /[^\s"]/u.test(text[index - 1] ?? '');
         if (marks.length % 2 === 0 && marks.every((index, i) => i % 2 ? closes(index) : opens(index))) marks.forEach((index, i) => { if (i % 2 === 0) pairs.add(index); });
         else unclear.push(...marks.filter(index => !/\d/u.test(text[index - 1] ?? '')).slice(0, 1));
       }
@@ -91,24 +143,49 @@
         }
       }
       replace(/([а-яіїєґ])['ʼ`’]([а-яіїєґ])/giu, (_, a, b) => a + '’' + b, 'Уніфіковано апостроф.');
-      replace(/(\S)[ \t]{2,}(?=\S)/gu, (_, a) => a + ' ', 'Зайві пробіли між словами.');
-      replace(/[ \t]+([,;!?])/gu, (_, mark) => mark, 'Пробіл перед розділовим знаком.');
+      // Табуляції не чіпаємо: дві поспіль — порожня клітинка таблиці.
+      replace(/(\S) {2,}(?=\S)/gu, (_, a) => a + ' ', 'Зайві пробіли між словами.');
+      replace(/[ \t]+([,!?]|;(?!-?[)(]))/gu, (_, mark) => mark, 'Пробіл перед розділовим знаком.');
       replace(/,{2,}/gu, ',', 'Повторена кома.');
-      replace(/([,;:!?])(?=[А-Яа-яІіЇїЄєҐґ])/gu, (_, mark) => mark + ' ', 'Пропущений пробіл після розділового знака.');
+      // Telegram та Instagram далі стануть кирилицею, тож тут і біля тире рахуємо їх як кириличні: друга перевірка нічого не змінить.
+      replace(/([,;:!?])(?=[А-Яа-яІіЇїЄєҐґ]|(?:telegram|instagram)(?![\p{L}\d:]|\.\p{L}))/giu, (_, mark) => mark + ' ', 'Пропущений пробіл після розділового знака.');
       replace(/\.\.\./gu, '…', 'Уніфіковано три крапки.');
       // Діапазон чисел — коротке тире без пробілів (2020–2024), але не телефони, дати ISO, номери й «1-й».
-      replace(/(?<![\d№/.:,-]\s?|[\d-])(\d{1,4})\s?[-–—]\s?(\d{1,4})(?![\d\p{L}]|[-–/.:,]\d)/gu, (match, from, to) => Number(to) > Number(from) ? from + '–' + to : match, 'Діапазон чисел пишемо через коротке тире без пробілів.');
+      replace(/(?<![\d№/.:,-]\s?|[\d-])(\d{1,4})([ \t]?[-–—][ \t]?)(\d{1,4})(?![\d\p{L}]|[-–/.:,]\d)/gu, (match, from, sign, to, at, whole) =>
+        Number(to) > Number(from) && isRange(from, sign, to, whole.slice(Math.max(0, at - 40), at), whole.slice(at + match.length)) ? from + '–' + to : match, 'Діапазон чисел пишемо через коротке тире без пробілів.');
       // Число й одиниця міри або знак номера: «100 грн», «5 кг», «№ 5».
-      replace(/(\d)(грн|коп|кг|км|см|мм|мл|га|год|хв|тис|млн|млрд|л|г|м|т)(?![\p{L}\d])/gu, (_, number, unit) => number + ' ' + unit, 'Між числом і скороченою назвою одиниці ставимо пробіл.');
+      replace(/(\d)(грн|коп|кг|км|см|мм|мл|га|год|хв|тис|млн|млрд|л|г|м|т)(?![\p{L}\d])/gu, (match, number, unit, at, whole) =>
+        unit.length === 1 && (/^\s+(?:кляс|клас)/iu.test(whole.slice(at + match.length)) || HOUSE_BEFORE.test(whole.slice(Math.max(0, at - 60), at))) ? match : number + ' ' + unit, 'Між числом і скороченою назвою одиниці ставимо пробіл.');
       replace(/№(?=\d)/gu, '№ ', 'Після знака номера ставимо пробіл.');
       const { pairs } = quotePairs(text, engine.protectedRanges(text));
-      replace(/"([^"\n]+)"/gu, (match, inside, start) => pairs.has(start) ? '«' + inside + '»' : match, 'Українські парні лапки.');
-      replace(/([А-Яа-яІіЇїЄєҐґ»]) - (?=[А-Яа-яІіЇїЄєҐґ«])/gu, (_, before) => before + ' — ', 'Тире між частинами вислову.');
-      replace(/([\p{L}\p{M}\p{N}])(?=[([{])/gu, (_, before) => before + ' ', 'Пробіл перед відкривною дужкою.');
-      replace(/([([{])[ \t]+/gu, (_, bracket) => bracket, 'Після відкривної дужки пробіл не ставимо.');
-      replace(new RegExp(`([\\p{L}\\p{M}\\p{N}])(${SMILE})`, 'gu'), (_, before, smile) => before + ' ' + smile, 'Пробіл між словом і смайликом.');
-      replace(new RegExp(`(${SMILE})([\\p{L}\\p{N}])`, 'gu'), (_, smile, after) => smile + ' ' + after, 'Пробіл між смайликом і словом.');
+      replace(/"([^"\n]+)"/gu, (match, inside, start, whole) => {
+        if (!pairs.has(start)) return match;
+        // Усередині «…» — лапки иншого рисунка: «Товариство „Просвіта“».
+        const before = whole.slice(whole.lastIndexOf('\n', start) + 1, start);
+        return before.split('«').length > before.split('»').length ? '„' + inside + '“' : '«' + inside + '»';
+      }, 'Українські парні лапки.');
+      replace(/([А-Яа-яІіЇїЄєҐґ»]|(?<![\p{L}\d])(?:telegram|instagram)) - (?=[А-Яа-яІіЇїЄєҐґ«]|(?:telegram|instagram)(?![\p{L}\d]))/giu, (_, before) => before + ' — ', 'Тире між частинами вислову.');
+      // Не розсуваємо варіянтів закінчення й скорочень — учасник(ця), ОУН(б), — виносок і кодів: Одеса[1], +38(048).
+      replace(/([\p{L}\p{M}\p{N}])(?=[([{])(?!\(-?\p{Ll}{1,4}(?:\/-?\p{Ll}{1,4})*\)|\[\^?\d+\]|(?<=\d)\(\d+\))/gu, (_, before) => before + ' ', 'Пробіл перед відкривною дужкою.');
+      // «[ ]» — позначка в списку справ, «:( » — смайлик.
+      replace(/(?<![:;]-?)([([{])[ \t]+(?![\])}])/gu, (_, bracket) => bracket, 'Після відкривної дужки пробіл не ставимо.');
+      // Знак варіянта в «❤️» й рамка в «1️⃣» — не літери: ряд смайликів не розсуваємо.
+      replace(new RegExp(`((?![\\uFE0F\\u20E3])[\\p{L}\\p{M}\\p{N}])(${SMILE})`, 'gu'), (_, before, smile) => before + ' ' + smile, 'Пробіл між словом і смайликом.');
+      replace(new RegExp(`(${SMILE})(?!\\d\\uFE0F?\\u20E3)([\\p{L}\\p{N}])`, 'gu'), (_, smile, after) => smile + ' ' + after, 'Пробіл між смайликом і словом.');
       return { text, changes };
+    }
+
+    // Чи обійдеться сполучник без коми: previous — слово перед ним, clause — речення до нього, rest — текст після нього.
+    function needsNoComma(previous, word, clause, rest, relative) {
+      const starts = /(?:^|[,:—–(«]\s*)\p{L}+\s+$/u.test(clause);
+      if (NO_COMMA_AFTER.has(previous) || (!relative && NO_COMMA_AFTER_PREPOSITION.has(previous))) return true;
+      if (!ALWAYS_SEPARATED.has(word) && (NO_COMMA_AFTER_ADVERB.has(previous) || (['це', 'так'].includes(previous) && starts))) return true;
+      if (['що', 'коли'].includes(word) && INTERROGATIVES.has(previous)) return true;
+      if (['коли', 'якщо'].includes(word) && ['ще', 'вже', 'уже'].includes(previous)) return true;
+      if (GLUED.some(([before, value, after]) => value.test(word) && before.test(clause) && after.test(rest))) return true;
+      // «Антимайдан, учасники якого…»: кома вже стоїть перед іменником, від якого залежить «якого».
+      return /^(?:як|котр)(?:ого|ої|их)$/u.test(word) && !NO_COMMA_AFTER_PREPOSITION.has(previous)
+        && /(?:,\s+|\()(?!(?:і|й|та|але|а|бо|що|коли|щоб)\s)(?:[\p{L}’'-]+\s+){1,4}$/u.test(clause);
     }
 
     function analyze(input, options = {}, personalWords = [], sharedData = {}) {
@@ -160,6 +237,10 @@
       const hyphenated = [...text.matchAll(/[\p{L}\p{M}'’ʼ]+(?:-[\p{L}\p{M}'’ʼ]+)+/gu)].map(m => ({ start: m.index, end: m.index + m[0].length, value: m[0] }));
       const knownWhole = word => hyphenated.some(item => word.start >= item.start && word.end <= item.end && accepted(item.value, personal, sharedGenitive));
 
+      // Частина слова або скорочення: «100-річчя», «1920-х», «учасник(ця)», «волонтер(к)и», «р.», «Ю. Липа».
+      const shortened = word => /(?:\d[-‑–]|\p{L}\((?:\p{Ll}{1,4}\/)?-?|\p{L}\(\p{Ll}{1,4}\))$/u.test(text.slice(Math.max(0, word.start - 8), word.start))
+        || (text[word.end] === '.' && (isAbbreviation(word.value) || engine.acceptedAbbreviation(word.value + '.') || sharedAbbreviations.has(norm(word.value + '.').toLocaleLowerCase('uk'))));
+
       for (const item of edited.reviews) issue(item.start, item.end, 'rvn', item.message, item.replacements);
       words.forEach((word, index) => {
         if (word.protected || !UK.test(word.value)) return;
@@ -172,7 +253,7 @@
           const alphabet = { a: 'а', c: 'с', e: 'е', i: 'і', o: 'о', p: 'р', x: 'х', y: 'у', A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', I: 'І', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' };
           const repaired = [...word.value].map(c => alphabet[c] || c).join('');
           issue(word.start, word.end, 'spelling', 'У слові змішані латинські та кириличні літери.', accepted(repaired, personal, sharedGenitive) ? [repaired] : [], { word: word.value });
-        } else if (settings.spelling && !personalWord && !accepted(word.value, personal, sharedGenitive) && !knownWhole(word) && !(text[word.end] === '.' && (engine.acceptedAbbreviation(word.value + '.') || sharedAbbreviations.has(norm(word.value + '.').toLocaleLowerCase('uk'))))) {
+        } else if (settings.spelling && !personalWord && !accepted(word.value, personal, sharedGenitive) && !knownWhole(word) && !shortened(word)) {
           issue(word.start, word.end, 'spelling', 'Слово не знайдено в українському словнику та винятках РВН. Перевірте написання; власну назву можна додати до особистого словника.', [], { word: word.value });
         }
         const prev = words[index - 1];
@@ -186,13 +267,14 @@
 
       if (settings.punctuation) {
         // A comma is suggested, never silently inserted at a conjectured clause boundary.
-        matches(/(^|[.!?]\s+)(На жаль|На щастя|Без сумніву|Безперечно|По-перше|По-друге|По-третє|Отже|Будь ласка|Звичайно|Мабуть|Напевно|Наприклад|До речі|Щоправда|Як відомо|На мою думку|На нашу думку|Зрештою|Очевидно|Крім того(?! (?:що|як)))([ \t]+)(?=[А-Яа-яІіЇїЄєҐґ])/gimu, m => {
+        matches(/(^|[.!?]\s+)(На жаль|На щастя|Без сумніву|Безперечно|По-перше|По-друге|По-третє|Отже|Будь ласка|Звичайно|Мабуть|Напевно|Наприклад|До речі|Щоправда|Як відомо|На мою думку|На нашу думку|Зрештою|Очевидно|Крім того(?! (?:що|як)))([ \t]+)(?!же?(?!\p{L}))(?=[А-Яа-яІіЇїЄєҐґ])/gimu, m => {
           const start = m.index + m[1].length;
           issue(start, start + m[2].length, 'punctuation', 'Ймовірний вставний вислів: відокремте його комою, якщо він не є членом речення.', [m[2] + ',']);
         });
         // Звертання без наказового способу після нього: «Шановні колеги прошу…», «Друже маємо…».
         matches(/(^|[.!?]\s+)((?:Шановні|Дорогі|Любі)\s+(?:колеги|друзі|учасники|учасниці|партнери|волонтери|читачі|підписники)|Друже|Командо)([ \t]+)(?=[А-Яа-яІіЇїЄєҐґ])/gimu, m => {
           const start = m.index + m[1].length;
+          if (/\s/u.test(m[2]) && !rules.addressEnds(words, words.findIndex(word => word.end === start + m[2].length), contiguous)) return;
           issue(start, start + m[2].length, 'punctuation', 'Ймовірне звертання: відокремте його комами.', [m[2] + ',']);
         });
         // Будь-яке ім'я чи звертання перед наказовим способом або після привітання: «Тарасе, зроби», «Дякую, Олено».
@@ -210,10 +292,11 @@
           // Підрядне речення після дієслова знання («бачив, як»), відносне після іменника («місто, в якому»).
           const clauseStart = rules.clauseStart(words, index, contiguous);
           if (subordinators.has(word.lower) || contrasts.has(word.lower) || clauseStart > -1) {
-            if (['і', 'й', 'та', 'або', 'ні', 'не', 'лише', 'тільки', 'саме', 'будь'].includes(previous.lower)) return;
+            if (needsNoComma(previous.lower, word.lower, clause, text.slice(word.end), clauseStart > -1)) return;
             let boundary = clauseStart > -1 ? words[clauseStart].start : word.start;
             // Keep compound conjunctions together: comma before the whole group.
-            const compound = clause.match(/(?:тому|через те|для того|попри те|незважаючи на те|після того|перед тим)\s+$/iu);
+            const compound = clause.match(/(?:тому|через те|для того|попри те|незважаючи на те|після того|перед тим|завдяки тому|замість того)\s+$/iu)
+              || (word.lower === 'щоб' && clause.match(/з тим\s+$/iu));
             if (compound && ['що', 'щоб', 'як'].includes(word.lower)) boundary = word.start - compound[0].length;
             let position = boundary;
             while (position > 0 && /[ \t]/u.test(text[position - 1])) position--;
@@ -222,18 +305,31 @@
           }
         });
         matches(/(^|[.!?]\s+)([а-яіїєґ][а-яіїєґ’']*)/gu, m => {
-          if (m[1] && /(?:\b|[\s(])(?:р|с|ст|ім|вул|м|тис|п|т|ін)\.\s+$/iu.test(text.slice(Math.max(0, m.index - 10), m.index + m[1].length))) return;
           const start = m.index + m[1].length;
+          // Рядок до знака, яким могло закінчитися попереднє речення.
+          const before = m[1] ? text.slice(text.lastIndexOf('\n', m.index) + 1, m.index + 1) : '';
+          const last = before.match(/(\p{L}+)\.$/u);
+          if (last && isAbbreviation(last[1])) return;
+          // Малу літеру мають рядки списку («1. купити…», «папір;»), слово після «?..» і ряд коротких питань («Скасувати? перенести?»).
+          if (/^\s*\d+\.$|\.\.$/u.test(before) || /^[^\n]*;[ \t]*(?:\n|$)/u.test(text.slice(start))) return;
+          if (before.endsWith('?') && (before.slice(0, -1).split(/[.!?…:«]/u).at(-1).match(/\p{L}+/gu) || []).length < 4) return;
           issue(start, start + m[2].length, 'punctuation', 'Можливий початок речення: перевірте велику літеру.', [m[2][0].toLocaleUpperCase('uk') + m[2].slice(1)]);
         });
+        let spare = 0;
         const stack = [], pairs = { ')': '(', ']': '[', '}': '{', '»': '«' };
         for (let i = 0; i < text.length; i++) {
           const protectedRange = ranges.find(r => i >= r.start && i < r.end);
           if (protectedRange) { i = protectedRange.end - 1; continue; }
           const c = text[i];
+          // Смайлик «:(» — не дужка.
+          if (c === '(' && /[:;]-?\(*$/u.test(text.slice(Math.max(0, i - 6), i)) && !/[\p{L}\d]/u.test(text[i + 1] ?? '')) continue;
           if ('([{«'.includes(c)) stack.push({ c, i });
           else if (pairs[c]) {
-            if (stack.at(-1)?.c === pairs[c]) stack.pop();
+            // «1) папір», «а) ручки»: дужка нумерації пари не має, а якщо закрила чужу, то наступна «)» — не зайва.
+            const marker = c === ')' && /(?:^|[\s(«])(?:\d{1,3}\p{L}?|\p{L})$/u.test(text.slice(Math.max(0, i - 5), i));
+            if (stack.at(-1)?.c === pairs[c]) { stack.pop(); if (marker) spare++; }
+            else if (marker || (c === ')' && /[:;]-?\)*$/u.test(text.slice(Math.max(0, i - 6), i)))) continue;
+            else if (c === ')' && spare > 0) spare--;
             else issue(i, i + 1, 'punctuation', 'Закривальна дужка або лапка не має відповідного відкривального знака.');
           }
         }

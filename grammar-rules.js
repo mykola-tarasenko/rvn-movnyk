@@ -61,8 +61,13 @@
   const PARENTHETICAL = new RegExp(`(?<![\\p{L}-])(${PARENTHETICALS.join('|')})(?![\\p{L}-])`, 'giu');
   // Після цих слів вставне слово є присудком або обставиною: «Це можливо», «дуже до речі», «як звичайно».
   const NOT_PARENTHETICAL_AFTER = new Set('це цілком не дуже було буде є все теж також як вже абсолютно так зовсім'.split(' '));
+  const PREDICATE_BEFORE = new Set('чи хіба якщо коли де стало стане наскільки'.split(' '));
   // Дієприслівник без залежних слів часто вжито як прислівник: «працював сидячи», «ішов не поспішаючи».
   const ADVERBIAL = new Set('сидячи стоячи лежачи мовчки жартома поспішаючи'.split(' '));
+  // Сталі звороти без ком (правопис, § 158) і «починаючи з», що стало прийменником.
+  const SET_PARTICIPLES = /^(?:не покладаючи рук|склавши руки|згорнувши руки|затамувавши подих|не чуючи (?:ніг|землі)|спустивши рукави|не змигнувши оком|не кажучи вже|починаючи (?:з|із|зі|від))(?!\p{L})/iu;
+  // Слова, що разом із прислівниками на -о («уважно прочитавши») належать до самого звороту.
+  const PARTICIPLE_ADVERBS = new Set('добре одразу відразу ледве ледь спершу спочатку навіть майже вже уже ще знову вперше вкотре нарешті нічого нікого нікому ніде ніколи час раз'.split(' '));
   // Назви осіб: їхній називний множини не збігається зі знахідним, тож «Учні прийшли» — підмет.
   const ANIMATE = new Set(('людина учень учениця студент студентка волонтер волонтерка учасник учасниця працівник працівниця жінка чоловік ' +
     'хлопець гість член експерт партнер лікар вчитель вчителька батько друг сусід ветеран захисник захисниця мешканець активіст активістка ' +
@@ -104,6 +109,10 @@
       if (/[бвгґджзклмнпрстфхцчшщ](?:те|мо)$/u.test(plain)) return plain.endsWith('те') ? 'i2p' : 'i1p';
       const hit = VERB_ENDINGS.find(([ending]) => plain.endsWith(ending));
       const result = hit ? hit[1] : /[бвгґджзклмнпрстфхцчшщ]$/u.test(plain) ? 'i2s' : null;
+      // «сядь», «познайом» — наказовий спосіб, лише якщо є «сядьте», «познайомте»; инакше це «розповість», «допоміг» або
+      // коротке «візьмем», «дам», форму якого не визначаємо.
+      if (result === 'i2s' && lemma && /[бвгґджзклмнпрстфхцчшщь]$/u.test(plain) && !spell.forms(lemma).some(other => other.startsWith(plain + 'те')))
+        return /ь$/u.test(plain) ? '3s' : !/м$/u.test(plain) ? 'pm' : /ім$/u.test(plain) && spell.forms(lemma).includes(plain + 'о') ? 'i1p' : null;
       // «надішли» — наказовий спосіб, а не минулий час: у словнику є пара «надішліть».
       if (result === 'pl' && lemma && spell.forms(lemma).includes(form.replace(/и((?:ся|сь)?)$/u, 'іть$1'))) return 'i2s';
       return result;
@@ -139,19 +148,28 @@
       return { m: lemma, f: stem + (soft ? 'я' : 'а'), n: stem + (soft ? 'є' : 'е') };
     }
     const isCapitalized = value => value[0] !== value[0].toLocaleLowerCase('uk') && value.slice(1) === value.slice(1).toLocaleLowerCase('uk');
+    // Кличний жіночих імен — «Маріє», «Олесю», «Олено»; «Марію» — знахідний, «Марією», «Олесею» — орудний.
+    const vocativeOf = (lemma, form) => /ія$/u.test(lemma) ? /іє$/u.test(form) : /я$/u.test(lemma) ? !/[еє]ю$/u.test(form) : !/а$/u.test(lemma) || /о$/u.test(form);
     // Ім'я у звертанні: власна назва зі словника в кличному чи називному відмінку («Маріє», «Марія», але не
     // «Марії» — «Дякую Марії за допомогу») або невідоме слово з великої літери без закінчень непрямих відмінків.
     function isName(word) {
       if (!isCapitalized(word.value)) return false;
       const found = bases(word.value).filter(isCapitalized);
-      if (found.length) return found.includes(word.value) || /(?:е|о|ю|є)$/u.test(word.lower);
+      if (found.length) return found.includes(word.value) || (/(?:е|о|ю|є)$/u.test(word.lower) && found.every(lemma => vocativeOf(lemma, word.lower)));
       return !bases(word.value).length && !bases(word.lower).length && !/(?:і|ї|у|ові|еві|ом|ем|ою|ею|ам|ах|ами)$/u.test(word.lower);
     }
     function isAddressNoun(word) {
-      if (!bases(word.lower).some(lemma => ADDRESS_LEMMAS.has(lemma))) return false;
+      const found = bases(word.lower).filter(lemma => ADDRESS_LEMMAS.has(lemma));
+      if (!found.length) return false;
       if (/у$/u.test(word.lower)) return MASCULINE_VOCATIVE_U.has(word.lower);
+      // «Команді», «мамі», «подрузі» — лише давальний або місцевий.
+      if (/і$/u.test(word.lower) && found.every(lemma => /а$/u.test(lemma))) return false;
       return /(?:е|о|ю|є|і|и)$/u.test(word.lower) && !/(?:ові|еві)$/u.test(word.lower);
     }
+    // Кличний збігається з відмінком, якого вимагає привітання: дякую Андрію, учасниці (кому?); вітаю Олесю (кого?).
+    const objectForm = (word, greeting) => /^(?:щиро\s+)?(?:дяку|спасибі)/iu.test(greeting)
+      ? /[іїюу]$/u.test(word.lower) && bases(word.value).some(lemma => /[йьр]$/u.test(lemma) || (/я$/u.test(lemma) && /[ії]$/u.test(word.lower)))
+      : /^вітаю/iu.test(greeting) && /ю$/u.test(word.lower) && bases(word.value).some(lemma => /я$/u.test(lemma));
     const addressWord = word => !word.protected && (isName(word) || isAddressNoun(word));
     // Наказовий спосіб або 2-га особа після звертання: «Маріє, перевір», «Друзі, ви знаєте».
     const callsListener = word => ['ти', 'ви'].includes(word.lower)
@@ -258,6 +276,11 @@
       || bases(word.lower).some(lemma => isVerbLemma(lemma) && TENSES.some(list => list.includes(slot(word.lower, lemma))));
     const participle = word => word.lower === 'незважаючи' || (verbLemmas(word.lower) && ['ga', 'gp'].includes(slot(word.lower, verbLemmas(word.lower)[0])));
 
+    const adverb = word => PARTICIPLE_ADVERBS.has(word.lower)
+      || (/о$/u.test(word.lower) && !PERSONS[word.lower] && bases(word.lower).some(lemma => !spell.inflected(lemma) || isAdjectiveLemma(lemma)));
+    // Присудок (і неозначений чи наказовий) або підмет-займенник чи ім'я.
+    const predicative = word => Boolean(PERSONS[word.lower] || isName(word)) || (bases(word.lower).some(isVerbLemma) && !participle(word));
+
     return {
       available,
       // Вставні слова в середині речення; на початку речення їх перевіряє proofreader.js.
@@ -272,6 +295,10 @@
           if (NOT_PARENTHETICAL_AFTER.has(previous) || !next || (match[0].toLocaleLowerCase('uk') === 'крім того' && ['що', 'як'].includes(next))) continue;
           const left = /[\p{L}\d»"')][ \t]+$/u.test(before), right = /^[ \t]+\p{L}/u.test(after);
           if (!left && !right) continue;
+          // «Чи можливо змінити», «тут можливо купити» — присудок; «звичайно ж»; «заходи, наприклад толоки» — кома лише перед словом.
+          const value = match[0].toLocaleLowerCase('uk');
+          if (value === 'можливо' && (PREDICATE_BEFORE.has(previous) || (verbLemmas(next) && slot(next, verbLemmas(next)[0]) === 'inf'))) continue;
+          if (['ж', 'же'].includes(next) || (value === 'наприклад' && /,\s*$/u.test(before))) continue;
           const from = left ? before.match(/[ \t]+$/u).index : start, to = right ? end + after.match(/^[ \t]+/u)[0].length : end;
           issue(from, to, 'punctuation', message, [(left ? ', ' : '') + match[0] + (right ? ', ' : '')]);
         }
@@ -294,7 +321,14 @@
           const sentenceStart = head === 0 || /[.!?…\n]/u.test(text.slice(words[head - 1].end, words[head].start));
           if (!sentenceStart) {
             const previous = words[head - 1];
-            if (joined(previous, words[head]) && !['і', 'й', 'та', 'а', 'але', 'або', 'чи', 'не'].includes(previous.lower)) comma(head);
+            if (!joined(previous, words[head]) || ['і', 'й', 'та', 'а', 'але', 'або', 'чи', 'не'].includes(previous.lower)) return;
+            // Прислівник належить до звороту: «уважно прочитавши», «Щойно прийшовши». Так само «Вчора повернувшись додому…»:
+            // поки в реченні немає ні присудка, ні підмета, відокремлювати нема від чого.
+            if (adverb(previous) || SET_PARTICIPLES.test(text.slice(words[head].start))) return;
+            let first = head - 1;
+            while (first > 0 && !/[.!?…;:\n]/u.test(text.slice(words[first - 1].end, words[first].start))) first--;
+            const subject = nounLike(previous) && bases(previous.lower).includes(previous.lower);
+            if (subject || words.slice(first, head).some(predicative)) comma(head);
             return;
           }
           // На початку речення зворот закінчується перед підметом-займенником або перед присудком (і його підметом).
@@ -316,10 +350,29 @@
       clauseStart(words, index, joined) {
         if (!available) return -1;
         const word = words[index], previous = words[index - 1];
-        if (QUESTION_WORDS.has(word.lower) && bases(previous.lower).some(lemma => COGNITION.has(lemma))) return index;
+        if (QUESTION_WORDS.has(word.lower) && bases(previous.lower).some(lemma => COGNITION.has(lemma))) {
+          // «Знали як дисидентку»: без дієслова далі «як» приєднує не речення, а прикладку.
+          let last = index;
+          while (words[last + 1] && joined(words[last], words[last + 1])) last++;
+          return word.lower !== 'як' || words.slice(index + 1, last + 1).some(item => bases(item.lower).some(isVerbLemma)) ? index : -1;
+        }
         if (!RELATIVE.has(word.lower)) return -1;
         if (PREPOSITIONS.has(previous.lower)) return index > 1 && joined(words[index - 2], previous) && nounLike(words[index - 2]) ? index - 1 : -1;
         return nounLike(previous) ? index : -1;
+      },
+      // Чи закінчується звертання словом words[index]: «Шановні колеги прошу…», але не «Шановні колеги та друзі!»,
+      // «Дорогі друзі української мови!», «Дорогі учасники отримали листи».
+      addressEnds(words, index, joined) {
+        const rest = [];
+        for (let k = index + 1; k < words.length && joined(words[k - 1], words[k]); k++) rest.push(words[k]);
+        const next = rest[0];
+        if (!available || !next) return true;
+        if (['і', 'й', 'та'].includes(next.lower) || (/(?:[оеє]го|[оеє]ї|[иії]х)$/u.test(next.lower) && bases(next.lower).some(isAdjectiveLemma))) return false;
+        const verb = verbLemmas(next.lower);
+        if (verb && ['3p', 'f3p', 'pl'].includes(slot(next.lower, verb[0]))) return false;
+        // Без дієслова далі іменник, назва чи прийменник лише продовжують звертання: «Любі друзі РВН!», «Дорогі колеги з Одеси!».
+        const continues = next.value === next.value.toLocaleUpperCase('uk') || PREPOSITIONS.has(next.lower) || nounLike(next);
+        return !continues || rest.some(word => PERSONS[word.lower] || bases(word.lower).some(isVerbLemma));
       },
       addresses({ text, words, issue, joined }) {
         if (!available) return;
@@ -329,6 +382,8 @@
           const titled = ADDRESS_TITLES.has(words[start]?.lower) && words[start + 1] && joined(words[start], words[start + 1]) && addressWord(words[start + 1]);
           let end = titled ? start + 1 : start;
           if (!words[end] || !addressWord(words[end])) return -1;
+          // «Дякуємо пані Олені»: ім'я не в кличному, тож і «пані» — не звертання.
+          if (words[end].lower === 'пані' && words[end + 1] && joined(words[end], words[end + 1]) && isCapitalized(words[end + 1].value)) return -1;
           if (words[end + 1] && joined(words[end], words[end + 1]) && isName(words[end + 1]) && isName(words[end])) end++;
           return end;
         };
@@ -349,6 +404,8 @@
           const after = text.slice(words[end].end).match(/^[ \t]*(\S?)/u)[1];
           const address = text.slice(words[first].start, words[end].end);
           const continues = /\p{L}/u.test(after);
+          // Перед продовженням це радше давальний чи знахідний: «Дякую пані за…», «Дякуємо Андрію за…», «Вітаю Олесю з…».
+          if (continues && first === end && (words[end].lower === 'пані' || objectForm(words[end], match[1]))) continue;
           issue(greetingEnd, words[end].end, 'punctuation', message, [', ' + address + (continues ? ',' : '')]);
         }
       },

@@ -304,22 +304,40 @@
     if (original[0] === original[0].toLocaleUpperCase('uk')) return replacement[0].toLocaleUpperCase('uk') + replacement.slice(1);
     return replacement;
   }
+  // Чужий запис не виправляємо й не перевіряємо: код, адреси, пошту, ніки, хештеги, назви файлів.
+  const anyCase = list => list + '|' + list.toLocaleUpperCase('uk');
+  // Адресу без протоколу впізнаємо лише за відомим закінченням, инакше сховалися б злиті речення («план.Ми»).
+  const ZONES = anyCase('ua|укр|com|org|net|info|biz|edu|gov|int|eu|io|me|co|uk|us|de|pl|fr|it|es|cz|sk|lt|lv|ee|ro|md|at|ch|se|fi|nl|be|ca|ge|gg|ly|gl|cc|tv|fm|ai' +
+    '|app|dev|page|site|website|online|store|shop|blog|news|media|press|live|space|club|pro|link|tech|digital|cloud|wiki|team|academy|school|ngo|group|agency|studio|art|life|today|world');
+  const FILE_TYPES = anyCase('docx?|odt|rtf|txt|md|pdf|xlsx?|ods|csv|tsv|pptx?|odp|png|jpe?g|webp|gif|svg|heic|tiff?|psd|fig|mp[34]|m4a|wav|ogg|mov|avi|mkv|webm|zip|rar|7z|html?|js|json|xml|epub|djvu|ics');
+  const PROTECTED = new RegExp([
+    /```[\s\S]*?(?:```|$)|`[^`\n]*`/u.source,
+    /\(!?\[[^\]\n]*\]\((?:\\.|[^\\)\n])*\)\)|!?\[[^\]\n]*\]\((?:\\.|[^\\)\n])*\)/u.source,
+    /(?<![\p{L}\d._%+-])[\p{L}\d._%+-]+@[\p{L}\d.-]+\.[\p{L}]{2,}/u.source,
+    // Лапки до адреси не належать: «https://rvn.com.ua».
+    String.raw`(?<address>(?:[A-Za-z][A-Za-z\d+.-]{1,9}:\/\/|[Ww]ww\.)[^\s<>«»“”„"]+` +
+      String.raw`|(?<![\p{L}\d_@.-])(?:[\p{L}\d][\p{L}\d-]*\.)+(?:${ZONES})(?![\p{L}\d_-])(?::\d+)?(?:[\/?#][^\s<>«»“”„"]*)?)`,
+    // Назва файлу може мати крапки й номер копії: «звіт.2026(1).docx».
+    String.raw`(?<![\p{L}\d_.–-])[\p{L}\p{M}\d_'’–-]+(?:(?:\.|\([\p{L}\d]*\))[\p{L}\p{M}\d_'’–-]*)*\.(?:${FILE_TYPES})(?![\p{L}\d])`,
+    /(?<![\p{L}\d_.@])@[A-Za-z\d_](?:[A-Za-z\d_.]*[A-Za-z\d_])?/u.source,
+    /(?<![\p{L}\d_&\/#])#[\p{L}\p{M}\d_]*\p{L}[\p{L}\p{M}\d_]*(?:['’ʼ]\p{L}+)*/u.source,
+    /<[^>\n]+>|\b[A-Za-z]:[\\/][^\s]+/u.source
+  ].join('|'), 'gu');
   function protectedRanges(text) {
-    const pattern = /```[\s\S]*?(?:```|$)|`[^`\n]*`|\(!?\[[^\]\n]*\]\((?:\\.|[^\\)\n])*\)\)|!?\[[^\]\n]*\]\((?:\\.|[^\\)\n])*\)|(?:https?:\/\/|www\.)[^\s<>]+|[\p{L}\d._%+-]+@[\p{L}\d.-]+\.[\p{L}]{2,}|<[^>\n]+>|\b[A-Za-z]:[\\/][^\s]+/gu;
-    return [...text.matchAll(pattern)].map(match => {
+    return [...text.matchAll(PROTECTED)].map(match => {
       let end = match.index + match[0].length;
-      if (/^(?:https?:\/\/|www\.)/u.test(match[0])) {
+      if (match.groups.address) {
         // A bare URL may sit inside prose parentheses. Keep balanced parentheses
         // in the address, but leave an unmatched closing one for punctuation.
         let depth = 0;
         for (let i = 0; i < match[0].length; i++) {
-          if (match[0][i] === '(') depth++;
-          else if (match[0][i] === ')') {
+          if ('([{'.includes(match[0][i])) depth++;
+          else if (')]}'.includes(match[0][i])) {
             if (depth === 0) { end = match.index + i; break; }
             depth--;
           }
         }
-        while (end > match.index && /[.,;!?]/u.test(text[end - 1])) end--;
+        while (end > match.index && /[.,;:!?…]/u.test(text[end - 1])) end--;
       }
       return { start: match.index, end };
     });
