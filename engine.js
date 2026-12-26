@@ -6,7 +6,6 @@
 
   const WORDS = /[\p{L}\p{M}]+(?:['’ʼ][\p{L}\p{M}]+)*/gu;
   const HARD_NOUN = ['', 'а', 'у', 'ові', 'еві', 'ом', 'і', 'е', 'и', 'ів', 'ам', 'ами', 'ах'];
-  const MEDIA_COMPOUND = /^(?:прост|контент|грамотн|платформ|проєкт|ресурс|центр|компані|текст|освіт|комунікац|ринк|сфер|дослідж|відділ|пол|продукт|виробниц|експерт|партнер|план)/u;
   const entries = new Map();
   const ROOTS = [];
 
@@ -24,8 +23,11 @@
   // (плян, плянування, заплянувати, генплян). skip — слова, де ці літери не є коренем
   // (планета, вагітна, кефір); review — похідні, яких путівник не визначає: лише підказка;
   // place — назва, яку путівник подає прямо (Голляндія): змінюємо й тоді, коли словник знає її лише з великої літери;
-  // quiet — з великої літери це чиєсь ім'я (Варвара, Іслам), тож не підказуємо нічого; other — друге написання, яке дозволяє путівник; note — пояснення до підказки;
-  // then — поправка після заміни кореня; back — зворотний шлях до стандартного написання, якщо він не дзеркальний.
+  // quiet — з великої літери це чиєсь ім'я (Варвара, Іслам), тож не підказуємо нічого; у загального правила — вираз, які саме слова (Ліана); other — друге написання, яке дозволяє путівник; note — пояснення до підказки;
+  // then — поправка після заміни кореня; back — зворотний шлях до стандартного написання, якщо він не дзеркальний;
+  // pattern — загальне правило: літери міняються скрізь, де збігається вираз, а не в одному корені («іа» перед приголосним);
+  // names — назви, які загальне правило пропонує; решти слів, відомих словникові лише з великої літери (Діана, Флемінг), воно не чіпає;
+  // near — що каже текст до слова й після нього: true — слово певне («фан-клуби»), false — инше («клуби диму»), null — нічого.
   // Повний перелік змін за словником: node scripts/audit-roots.cjs.
   function addRoot(from, to, group, label, rule = {}) { ROOTS.push({ from, to, group, label, start: false, skip: null, review: null, ...rule }); }
   // М'яка група: у «гіперболя», «новеля» міняється не корінь, а закінчення (новели → новелі, новелою → новелею).
@@ -44,10 +46,12 @@
     for (const [from, to] of prefixes) for (const [ending, softEnding] of Object.entries(SOFT_MASCULINE)) add(from + noun + ending, to + noun + softEnding, 'loans', 'Запозичення');
   }
   const FEMININE_ENDINGS = ['а', 'и', 'і', 'у', 'ою', 'о', '', 'ам', 'ами', 'ах'], NAME_ENDINGS = ['', 'а', 'у', 'ові', 'ом', 'і', 'е'];
-  function derivedLoan(lower) {
-    if (lower.startsWith('медіа') && MEDIA_COMPOUND.test(lower.slice('медіа'.length))) return 'медія' + lower.slice('медіа'.length);
-    return null;
+  // Усі поєднання замін літер, що збіглися з виразом: частина з них може бути питомою («медіядіяч» ← «медіадіяч»).
+  function eachReplaced(form, pattern, to) {
+    return [...form.matchAll(pattern)].slice(0, 4).reduce((forms, { index }) => forms.concat(forms.map(item => item.slice(0, index) + to + item.slice(index + to.length))), [form]);
   }
+  // Перед «е» апострофа немає: пан'європейський → паневропейський.
+  const EURO = { then: [/'(?=евро)/gu, ''], back: form => [form.replaceAll('евро', 'євро'), form.replace(/(?<=[бвгґджзклмнпрстфхцчшщ])евро/gu, "'євро")] };
 
   for (const [from, to, rule] of [['інш', 'инш', { skip: /^іншин/u }], ['інак', 'инак', { skip: /^інакт/u }], ['інозем', 'инозем'], ['ірод', 'ирод']])
     addRoot(from, to, 'initial', 'Початкове и', { start: true, ...rule });
@@ -60,16 +64,9 @@
     ['логарифм', 'логаритм'], ['пафос', 'патос'], ['кафедр', 'катедр'], ['анафем', 'анатем'],
     ['орфограф', 'ортограф', { skip: /морфограф/u }], ['орфоеп', 'ортоеп'],
     ['аудит', 'авдит', { skip: /саудит/u }], ['аудієнц', 'авдієнц'], ['фаун', 'фавн', { skip: /фаунд/u }], 
-    // Перед «е» апострофа немає: пан'європейський → паневропейський.
-    ['європ', 'европ', {
-      place: true,
-      skip: /європ(?!е[йєїо]|і[йєїю]|(?:|а|и|і|у|ою|о|ам|ами|ах)$)/u, then: [/'(?=европ)/gu, ''],
-      back: form => [form.replaceAll('европ', 'європ'), form.replace(/(?<=[бвгґджзклмнпрстфхцчшщ])европ/gu, "'європ")]
-    }],
+    // «Европа, Еспанія?»: е на початку слова. «Европа» й похідні — назва з путівника, а «евро-» («евроінтеграція», «европакет») — решта складних слів.
+    ['європ', 'европ', { place: true, skip: /європ(?!е[йєїо]|і[йєїю]|(?:|а|и|і|у|ою|о|ам|ами|ах)$)/u, ...EURO }], ['євро', 'евро', { skip: /ньєвро/u, ...EURO }],
     ['нейтрал', 'невтрал'],
-    ['матеріал', 'матеріял'], ['тріум', 'тріюм', { skip: /(?<!з)атріум/u }], ['радіус', 'радіюс'], ['консиліум', 'консиліюм'],
-    ['медіум', 'медіюм', { review: /ремедіум/u }], ['медіал', 'медіял'], ['діалект', 'діялект'], ['спеціал', 'спеціял'], ['соціал', 'соціял'],
-    ['мініатюр', 'мініятюр'], ['паліатив', 'паліятив'], ['меморіал', 'меморіял'], ['ініціатив', 'ініціятив'],
     ['агент', 'аґент', { skip: /екстрагент/u }], ['агенц', 'аґенц', { skip: /карфагенц/u }], ['агроном', 'аґроном'], ['диригент', 'дириґент'], ['лінгвіст', 'лінґвіст'],
     ['агіт', 'аґіт', { skip: /вагіт|пагіт|фагіт|сагіт|ютагіт/u }], ['мігр', 'міґр', { skip: /мігрен/u, review: /мігрів/u }],
     ['гвард', 'ґвард', { skip: /гвардіол|гвардьол/u }], ['гірлянд', 'ґірлянд'], ['гарант', 'ґарант'], ['елегант', 'елеґант'], ['інтеліген', 'інтеліґен'],
@@ -112,12 +109,12 @@
     ['дифірамб', 'дитирамб'], ['ефіоп', 'етіоп', { place: true }], ['фессалі', 'тессалі', { place: true }], ['варфоломіївськ', 'вартоломіївськ', { review: /./u }],
     ['гауптвахт', 'гавптвахт'], ['глауберов', 'ґлявберов', { skip: /глауберові$/u }], ['клоун', 'кльовн'], ['браунінг', 'бравнінґ'], ['паупер', 'павпер'],
     ['раут', 'равт', { skip: /інтраут|траут/u }], ['фауст', 'фавст', { review: /./u }],
-    ['аміак', 'амоніяк'], ['аміач', 'амоніяч'], ['амоніак', 'амоніяк'], ['діаграм', 'діяграм', { skip: /медіаграм/u }], ['варіант', 'варіянт'], ['варіаці', 'варіяці'], ['варіат', 'варіят', { review: /./u }],
+    ['аміак', 'амоніяк'], ['аміач', 'амоніяч'], ['амоніак', 'амоніяк'],
     ['гаронн', 'ґаронн', { place: true }], ['гвіне', 'ґвіне', { skip: /гвінет|лінгвіне|логвіне|пінгвіне/u, place: true }], ['геттінген', 'ґеттінґен', { place: true }],
     ['гранад', 'ґранад', { place: true }], ['чикаг', 'чікаґ', { place: true }], ['чиказ', 'чіказ', { place: true }], ['гнейс', 'ґнайс'],
     ['аравій', 'арабій', { review: /./u, place: true }], ['вакх', 'бакх', { skip: /вакхаб/u, place: true }], ['фіванськ', 'тебанськ', { review: /./u }],
     ['алебастр', 'алябастр'],
-    ['варвар', 'барбар', { skip: /варвар(?:ин|ук|юк|о-|ович|івк|івськ|івна)/u, quiet: true }],
+    ['варвар', 'барбар', { skip: /варвар(?:ин|ук|юк|о-|о$|ович|івк|івськ|івна)/u, quiet: true }],
     ['балоту', 'бальоту'], ['локаут', 'льокавт'],
     ['фланел', 'флянел', { skip: /фланел(?:ь|лю|ей)$/u }], ['галантере', 'ґалянтері'], ['іслам', 'іслям', { skip: /крісл|біслам|ісламабад/u, quiet: true }], ['калабрій', 'калябрій', { place: true }],
     ['латифунд', 'лятифунд'], ['лафет', 'ляфет'], ['плац', 'пляц', { skip: /плаце|плацкарт/u, review: /плацдарм|плацик/u }], ['скарлатин', 'шкарлятин'], ['шлафрок', 'шляфрок'],
@@ -126,8 +123,38 @@
     ['євпатор', 'евпатор', { place: true }],
     // Наросток -ляндія «і в усіх вивідних словах»: Голляндія, голляндський, голляндець.
     ...[['гренл', 'ґренл'], ['ґренл', 'ґренл'], ['голл', 'голл'], ['зел', 'зел'], ['ірл', 'ірл'], ['ісл', 'ісл'], ['лапл', 'ляпл'], ['шотл', 'шотл'], ['ютл', 'ютл']]
-      .map(([from, to]) => [from + 'анд', to + 'янд', { skip: /ланд(?!і[яїює]|ськ|[еє]?ць?|к[аиуо]|ок|оч)/u, review: /лапланд/u, place: true }])
+      .map(([from, to]) => [from + 'анд', to + 'янд', { skip: /ланд(?!і[яїює]|ськ|[еє]?ць?|к[аиуо]|ок|оч)/u, review: /лапланд/u, place: true }]),
+    // Слова, які РВН сама пише з ґ та м'яким л. Облога, загиблого, сріблоголовий — не блоґ; емігрант — корінь «міґр».
+    ['блог', 'блоґ', { skip: /^облог|\p{L}блого$|сріблог|каблограм/u }], ['грант', 'ґрант', { skip: /мігрант/u }],
+    // «Клубок», «клубочитися», «клубовий» (стегновий) — инші слова.
+    ['клуб', 'клюб', {
+      skip: /клуб(?!(?:|у|ом|і|е|и|ів|ові|ам|ами|ах)(?!\p{L})|н|івськ|ів(?:ець|ц)|ер[кцо]|и[кщ])|(?:без|гостро|криво)клуб|^клубівц/u, review: /^клуб(?:(?:и|ів|ові|ам|ами|ах)$|и[кщ])/u,
+      near: (before, after) => /\p{L}-$/u.test(before) ? true : /^\s+(?:\p{L}+(?:ого|ої)\s+){0,2}(?:диму|пари|пилу|пилюки|куряви|кіптяви|туману)(?!\p{L})/iu.test(after)
+        || /(?<!\p{L})(?:дим|пил|пилюка|курява|туман)\s+(?:\p{L}+\s+){0,2}$/iu.test(before) ? false : null,
+      note: 'Якщо це товариство чи заклад, за РВН — „клюб“. Клуби диму й клубова кістка лишаються як є.'
+    }],
+    // Загальні правила стоять після коренів: корінь міняє й инші літери («амоніяк», «ґлядіятор»).
+    // «Marketing»: -инґ, -інґ і похідні (маркетинґовий, мітинґувати, серфінґіст). Цинга, вікінг, чуринга, пінг-понг — не цей наросток.
+    ['нг', 'нґ', {
+      pattern: /(?<=[иі])нг(?=(?:|а|у|ові|ом|і|е|и|ів|ам|ами|ах)(?!\p{L})|ов|у[вюєй]|іст)|(?<=лізи|рейти|спари|шопі)нг(?=[оп])|(?<=сві)нг(?=ер)|(?<=міти|камі)нг(?=а)/gu,
+      skip: /(?:^|ти)цинг|^вікінг|^пінг$|чуринг|тюринг/u, names: /^(?:держ|євраз|київ|укр)/u
+    }],
+    // IA — ІЯ, IU — ІЮ («Матеріял, радіюс»). «Авіа-» й «медіа-» — так само перед голосним («авіяексперт») і в кінці («соцмедія»).
+    // Не чіпаємо межі частин слова (мініавтобус, поліамід, тіамін, міліампер, бактеріурія), абревіятур і слів, про які джерела
+    // розходяться: діапазон, піар, біатлон, деміург.
+    ['іа', 'ія', {
+      pattern: /іа(?=[бвгґджзклмнпрстфхцчшщ])|(?<=ав|мед)іа/gu, back: form => eachReplaced(form, /ія(?=[бвгґджзклмнпрстфхцчшщ])|(?<=ав|мед)ія/gu, 'іа'),
+      skip: new RegExp('^(?:не|су|на|супер|псевдо|гетеро)?(?:полі|квазі|міні(?!атюр)|максі|архі|пері|гемі|екві|тахі|брахі(?=ант)|амфі|боді)а|іамп|^іа|^уніан|^цдіак' +
+        '|(?<!ме)[дтн]іа(?:з(?:[ие](?!$)|о(?!ві$|м$))|м[іо]|ц[еи])|іал(?:ьд|ь?г|іл)|іакс|іастен|гуміараб|(?<!кор)іандр|іантроп|діапазон|піар|іатл', 'u'),
+      quiet: /^(?:ліан|валеріан)/u, names: /адріа[тн]оп|адріати|азіад|біарриц|гвіан|індіан|іліад|луїзіан|маріанськ|ніагар|олімпіад|^сіам|травіат|тріанон|^(?:бел|дніпро|держ|рос|укр)?авіа|медіа|ініціатив/u
+    }],
+    ['іу', 'ію', {
+      pattern: /іу(?=[бвгґджзклмнпрстфхцчшщ])/gu, back: form => eachReplaced(form, /ію(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'іу'),
+      skip: /іуд|іур(?:ет|ез|і[яїюєй]|ид)|^квазі|тіун|деміург|фріул|маріуп|міус/u, names: /(?!)/u
+    }]
   ]) addRoot(from, to, 'loans', 'Запозичення', rule);
+  for (const [from, to, endings] of [['Євросоюз', 'Евросоюз'], ['Європарламент', 'Европарлямент'], ['Євромайдан', 'Евромайдан'], ['Єврокомісі', 'Еврокомісі', ['я', 'ї', 'ю', 'єю', 'є']], ['Євробаченн', 'Евробаченн', ['я', 'ю', 'ям', 'і']]])
+    stem(from, to, endings || ['', 'у', 'ові', 'ом', 'і', 'е'], 'loans', 'Початкове е', { place: true });
   soft('бацил');
   soft('гіпербол');
   soft('капел', ['', 'агіт', 'хор']);
@@ -175,6 +202,11 @@
   add('лаж', 'ляж', 'loans', 'Запозичення', { review: 'Якщо це біржова надвишка курсу, за путівником — «ляж».' });
   stem('лав', 'ляв', ['а', 'и', 'і', 'у', 'ою'], 'loans', 'Запозичення', { near: /вулкан|магм|виверж|кратер|розпечен|застигл/iu, review: 'Якщо це вулканічна лава, за путівником — «лява». Лава для сидіння лишається лавою.' });
   pair('медіа', 'медія', 'loans', 'Іа → ія в запозиченні');
+  // Словник знає лише «стадіон» і «президія».
+  for (const [from, to] of [['стадіум', 'стадіюм'], ['президіум', 'президіюм']]) stem(from, to, HARD_NOUN, 'loans', 'Запозичення');
+  // Замість англізму — українське слово. unknown — словник такого слова не знає, але друга підказка про це зайва.
+  add('сториз', ['розповідь', 'розповіді'], 'loans', 'Українське слово', { unknown: true, review: 'Замість „сториз“ РВН пише українською: „розповідь“ — одна, „розповіді“ — кілька.' });
+  for (const from of ['рілс', 'рілз']) stem(from, 'рилз', HARD_NOUN, 'loans', 'Українське слово', { unknown: true, review: 'РВН пише „рилз“, а в множині — „рилзи“.' });
   stem('інстаграм', 'інстаґрам', HARD_NOUN, 'loans', 'G → ґ у назві соцмережі');
   stem('телеграм', 'телеґрам', ['', 'у', 'ові', 'ом', 'і'], 'loans', 'G → ґ у назві соцмережі');
   pair('instagram', 'інстаґрам', 'loans', 'Передавання назви Instagram');
@@ -249,8 +281,8 @@
     if (/(?:ав|яв|ив|ув)$/u.test(lower) && lower.length > 2) return lower.slice(0, -1) + 'ла';
     return null;
   }
-  const SHIFTED_COMPOUND = /^(аван|авдієнц|аудієнц|бізнес|відео|віп|кіно|стереокіно|конференц|кур|маш|прес|род|спорт|танц|економ|екстра|еліт|євро|майстер|мета|над|під|преміум|псевдо|спец|супер|пів)((?:клас|зал)\p{L}*)$/u;
-  const FLEET_COMPOUND = /^(авіа|гідро|космо|мор|порто|річ|торг)(флот\p{L}*)$/u;
+  const SHIFTED_COMPOUND = /^(аван|авдієнц|аудієнц|бізнес|відео|віп|кіно|стереокіно|конференц|кур|маш|прес|род|спорт|танц|економ|екстра|еліт|[єе]вро|майстер|меді[ая]|мета|над|під|премі[ую]м|псевдо|спец|супер|пів)((?:клас|зал)\p{L}*)$/u;
+  const FLEET_COMPOUND = /^(аві[ая]|гідро|космо|мор|порто|річ|торг)(флот\p{L}*)$/u;
   const shiftedCompound = lower => lower.match(SHIFTED_COMPOUND) || lower.match(FLEET_COMPOUND);
 
   const GENITIVE = new Map([
@@ -303,7 +335,7 @@
   const GENITIVE_VERB = /^(?:не)?(?:досяг|дотрим|зазна|набу[влт]|позбу|позбав|уник|прагн|домаг|домо[гж]|доміг)/u;
   const LACKING = /^\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|вистачало|досить|мало|багато)(?!\p{L})/u;
   // -ості тут не від -ість: множина прикметників та іменників (прості люди, гості, довгохвості) і місцевий чоловічого роду (у пості, на мості).
-  const NOT_ABSTRACT = /^(?:\p{L}*(?:прості|хвості)|(?:кіно)?гості|(?:аван|блок|еко|ре|спец|фор)?пості|(?:по|радіо|теле)?мості|(?:з|на|пере|під|при|роз)?рості|голокості|хості|тості|компості|шості|дев'яності|холості|корості|безості|(?:без|грубо|сухо|худо)кості)$/u;
+  const NOT_ABSTRACT = /^(?:\p{L}*(?:прості|хвості)|(?:кіно|[єе]вро)?гості|(?:аван|блок|еко|ре|спец|фор)?пості|(?:по|радіо|теле)?мості|(?:з|на|пере|під|при|роз)?рості|голокості|хості|тості|компості|шості|дев'яності|холості|корості|безості|(?:без|грубо|сухо|худо)кості)$/u;
   // «Крім того, …» — вставний вислів, а не початок переліку в родовому.
   // «До речі», «без сумніву», «для початку» — теж.
   const NOT_LISTED = new Set('речі сумніву перебільшення початку того цього чого кого нього неї них нас вас мене тебе себе'.split(' '));
@@ -511,43 +543,49 @@
       || (/^,?[ \t]+$/u.test(after) && /^(?:inc|llc|ltd)$/u.test(next.lower));
   }
   function rootStatus(rule, lower) {
-    if (rule.start ? !lower.startsWith(rule.from) : !lower.includes(rule.from)) return null;
+    if (rule.pattern ? lower.search(rule.pattern) < 0 : rule.start ? !lower.startsWith(rule.from) : !lower.includes(rule.from)) return null;
     return rule.skip?.test(lower) ? 'skip' : rule.review?.test(lower) ? 'review' : 'auto';
   }
-  // Форма РВН для слова без точного запису: «медіа»-складні слова й корені з ROOTS.
+  // Форма РВН для слова без точного запису: корені й загальні правила з ROOTS.
   function rootForm(lower, enabled = {}) {
-    let form = (enabled.loans !== false && derivedLoan(lower)) || lower, review = false, other = null, note = '', place = true, quiet = false, initial = true;
-    const labels = form === lower ? [] : ['Іа → ія в медійних складних словах'];
+    let form = lower, review = false, other = null, note = '', place = true, quiet = false, initial = true, names = true, near = null;
+    const labels = [];
     for (const rule of ROOTS) {
       const status = enabled[rule.group] !== false && form.includes(rule.from) && rootStatus(rule, lower);
       if (!status || status === 'skip') continue;
       if (rule.other) other = form.replaceAll(rule.from, rule.other);
-      form = rule.start ? rule.to + form.slice(rule.from.length) : form.replaceAll(rule.from, rule.to);
+      form = rule.pattern ? form.replace(rule.pattern, rule.to) : rule.start ? rule.to + form.slice(rule.from.length) : form.replaceAll(rule.from, rule.to);
       if (rule.then) form = form.replace(...rule.then);
       review ||= status === 'review';
-      note ||= rule.note || '';
-      place &&= Boolean(rule.place); initial &&= rule.group === 'initial'; quiet ||= Boolean(rule.quiet);
+      note ||= status === 'review' && rule.note || '';
+      place &&= Boolean(rule.place); initial &&= rule.group === 'initial'; quiet ||= rule.quiet instanceof RegExp ? rule.quiet.test(lower) : Boolean(rule.quiet);
+      names &&= !rule.names || rule.names.test(lower); near ||= rule.near;
       labels.push(`${rule.label}: ${rule.from} → ${rule.to}`);
     }
-    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, place, quiet, initial, label: labels.join('; ') };
+    return form === lower ? null : { to: form, options: other ? [form, other] : [form], review, note, place, quiet, initial, names, near, label: labels.join('; ') };
   }
-  // Путівник: IA — ІЯ, IU — ІЮ («варіянт», «геніяльний»). Самі не виправляємо, але таке написання знаємо.
-  const softened = lower => lower.replace(/^медіа/u, 'медія').replace(/іа(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ія').replace(/іу(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ію');
-  const hardened = lower => lower.replace(/ія(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'іа').replace(/ію(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'іу');
+  // Спірних слів («діапазон», «піар») самі не виправляємо, але написання з ія, ію теж знаємо.
+  const softened = lower => lower.replace(/іа(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ія').replace(/іу(?=[бвгґджзклмнпрстфхцчшщ])/gu, 'ію');
+  // Друга частина складного слова з «медіа-», якого словник цілим не знає: «медіаволонтер». «Кляса» й «заля» в ньому міняють рід, тож їх тут немає.
+  const mediaPart = lower => { const rest = /^меді[ая](\p{L}{4,})$/u.exec(lower)?.[1]; return rest && !SHIFTED.has(rest) ? rest : null; };
+  // «Європейсько-український»: першої частини словник окремо не знає, але знає прикметник.
+  const FIRST_PART = /[сцз]ько$/u;
   // Стандартне написання, з якого правила РВН утворюють це слово (для перевірки словником). Літери кореня РВН
   // можуть траплятися в слові й самі собою, тож беремо всі поєднання замін і лишаємо ті, що ведуть назад до слова.
   function standardForms(lower) {
     const forms = new Set([lower]);
     const widen = variants => { for (const form of [...forms]) for (const other of variants(form)) forms.add(other); };
-    if (lower.startsWith('медія')) widen(form => ['медіа' + form.slice('медія'.length)]);
     for (const rule of ROOTS) {
       if (rule.start ? lower.startsWith(rule.to) : lower.includes(rule.to))
         widen(form => rule.back ? rule.back(form) : [rule.start ? rule.from + form.slice(rule.to.length) : form.replaceAll(rule.to, rule.from)]);
       if (rule.other && lower.includes(rule.other)) widen(form => [form.replaceAll(rule.other, rule.from)]);
     }
-    widen(form => [hardened(form)]);
     forms.delete(lower);
-    return [...forms].filter(form => (rootForm(form)?.options || [form]).some(option => softened(option) === softened(lower)));
+    const found = [...forms].filter(form => (rootForm(form)?.options || [form]).some(option => softened(option) === softened(lower)));
+    const rest = lower.startsWith('медія') && mediaPart(lower);
+    if (rest) found.push(rest, ...standardForms(rest));
+    if (FIRST_PART.test(lower)) found.push(...standardForms(lower.slice(0, -1) + 'ий'));
+    return found;
   }
   // Стандартні форми слова з «кляса» чи «заля»: «кінозалею» → «кінозалом», «конференц-заля» → «конференц-зал».
   function shiftedSources(lower) {
@@ -574,7 +612,8 @@
   function shiftedParts(lower) {
     if (SHIFTED.has(lower)) return { prefix: '', key: lower };
     const match = shiftedCompound(lower);
-    return match && SHIFTED.has(match[2]) ? { prefix: match[1], key: match[2] } : null;
+    // Перша частина теж має написання РВН: «євроклас» → «еврокляса», «авіафлот» → «авіяфльота».
+    return match && SHIFTED.has(match[2]) ? { prefix: rootForm(match[1])?.to || match[1], key: match[2] } : null;
   }
   // Дієслово перед іменником у множині, інфінітиві чи 1–2 особі вимагає додатка (знахідний): «провели майстер-клас».
   // Після іменника — множина чи безособова форма: «Зал прикрасили», «Зал прикрашено». Прислівники («активно», «просто») сюди не входять.
@@ -751,6 +790,12 @@
     // own — особистий словник: слова й сполуки, яких не чіпати.
     const words = tokenize(text), own = ownWords(words, text, options.own);
     const ukrainian = word => { const lower = word.toLocaleLowerCase('uk').replace(/[’ʼ]/g, "'"); return known(lower) || accepted.has(lower) || standardForms(lower).some(known) || shiftedSources(lower).some(known); };
+    // Частину складного слова через дефіс словник може знати лише в цілому слові («соціал-демократ») або як прикметник («європейсько-український»).
+    const knownWithHyphen = word => {
+      if (text[word.end] !== '-' && text[word.start - 1] !== '-') return false;
+      const before = /(?:[\p{L}'’ʼ]+-)+$/u.exec(text.slice(Math.max(0, word.start - 40), word.start)), after = /^(?:-[\p{L}'’ʼ]+)+/u.exec(text.slice(word.end, word.end + 40));
+      return known(((before?.[0] || '') + word.lower + (after?.[0] || '')).toLocaleLowerCase('uk')) || (Boolean(after) && FIRST_PART.test(word.lower) && known(word.lower.slice(0, -1) + 'ий'));
+    };
     const quotes = quotedFragments(text, ukrainian);
     const quoteOf = word => { if (!quotes.length) return undefined; const around = quotes.filter(quote => word.start >= quote.start && word.end <= quote.end); return around.find(quote => quote.foreign) || around.find(quote => quote.cited) || around[0]; };
     const quoteAt = words.map(quoteOf);
@@ -788,8 +833,11 @@
       } else {
         const derived = rootForm(word.lower, enabled);
         // Слово, яке словник знає лише з великої літери, — власна назва: тільки підказка.
-        const common = derived && known(word.lower), name = derived && !common && known(word.value.replace(/[’ʼ]/g, "'"));
-        if (common || name) {
+        const common = derived && (known(word.lower) || (mediaPart(word.lower) && ukrainian(mediaPart(word.lower))) || knownWithHyphen(word));
+        const name = derived && !common && derived.names && known(word.value.replace(/[’ʼ]/g, "'"));
+        const around = (common || name) && derived.near ? derived.near(text.slice(Math.max(0, word.start - 40), word.start), text.slice(word.end, word.end + 50)) : null;
+        if ((common || name) && around !== false) {
+          derived.review &&= !around;
           // Іслама й Варвару не чіпаємо й на початку речення.
           const proper = properName(word.value, sentenceStart && !derived.quiet, words[index + 1] && /^[ \t]+$/u.test(text.slice(word.end, words[index + 1].start)) ? words[index + 1].value : '');
           const likeName = named || (!derived.place && (proper || (nameLike && !derived.initial)));
@@ -831,19 +879,22 @@
 
   const accepted = new Set([...entries.values()].flatMap(entry => entry.forms.map(form => form.toLocaleLowerCase('uk'))));
   for (const form of SHIFTED_SOURCES.keys()) accepted.add(form);
+  for (const [word, entry] of entries) if (entry.unknown) accepted.add(word);
   // Слова путівника, яких Мовник не ставить: «одеколон» дозволено й так, Бетлегем — лише американський. «Ї» — нарощення: 5-ї кляси.
   for (const word of ('одекольонь одекольоню одекольонем одекольоні фабльо гобі гінтерланд гінтерланду гінтерландом бетлегем бетлегему бетлегемом бетлегемі ' +
     'ля-манш ля-маншу ля-маншем ля-манші ля-маншський ї').split(' ')) accepted.add(word);
   for (const word of shared.words) accepted.add(word.toLocaleLowerCase('uk'));
+  const small = new Set(shared.small);
   const abbreviations = new Set(shared.abbreviations.map(word => word.toLocaleLowerCase('uk')));
   const api = { edit, startsSentence, tokenize, protectedRanges, genitiveForm, genitiveContext, caseLike, rootForm, standardForms, shiftedSources, shiftedGender,
     roots: () => ROOTS.map(rule => ({ ...rule, status: lower => rootStatus(rule, lower) })),
     accepted: word => {
       const lower = word.toLocaleLowerCase('uk');
       const compound = lower.match(/^(\p{L}+?)((?:кляс|зал|фльот)\p{L}*)$/u);
-      return accepted.has(lower) || (lower.startsWith('медія') && MEDIA_COMPOUND.test(lower.slice('медія'.length)))
+      return accepted.has(lower) || shared.soviet.test(lower)
         || Boolean(compound && shiftedCompound(compound[1] + (compound[2].startsWith('фльот') ? 'флот' : 'клас')) && accepted.has(compound[2]));
     },
+    writtenSmall: word => small.has(word),
     acceptedAbbreviation: word => abbreviations.has(word.toLocaleLowerCase('uk')),
     rvnWords: () => [...accepted],
     isRvnGenitive: (word, overrides = []) => [...GENITIVE.values()].includes(word) || overrides.some(item => item.to.toLocaleLowerCase('uk') === word) || /ости$/u.test(word)
