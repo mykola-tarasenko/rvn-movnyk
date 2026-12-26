@@ -4,6 +4,8 @@
   const engine = typeof module !== 'undefined' && module.exports ? require('./engine.js') : root.RVNEditor;
   const numerals = typeof module !== 'undefined' && module.exports ? require('./numeral-agreement.js') : root.RVNNumeralAgreement;
   const grammarRules = typeof module !== 'undefined' && module.exports ? require('./grammar-rules.js') : root.RVNGrammarRules;
+  // Римські числа кирилицею й дні тижня, які пишуть без крапки («пн–пт»).
+  const UNDOTTED = /^(?:[ІХ]{2,}|пн|вт|ср|чт|пт|сб|нд)$/u;
   const UK = /[а-яіїєґ]/iu;
   const norm = word => word.normalize('NFC').replace(/[’ʼ`]/g, "'").replace(/\u0301/g, '');
   const DEFAULTS = { initial: true, loans: true, ending: true, euphony: true, typography: true, spelling: true, punctuation: true, grammar: true, numerals: true };
@@ -13,7 +15,7 @@
   const wordSet = list => new Set(list.split(' '));
   // Скорочення з крапкою: не «невідоме слово» й не кінець речення. Одну літеру (р., Ю., т. в. о.) приймаємо завжди.
   const ABBREVIATIONS = wordSet('абз акад англ арк бл бульв буд вип вул год гр грн див доц дод зам заст зб зв ім ін інж каб кв кг кін км ' +
-    'кн коп корп лат млн млрд мм напр нар нім обл оз оп оф пер пл пом поч пор пп прим пров просп проф ред рис рос розд рр св сек сс ст стор табл тел тис укр упоряд хв');
+    'кн коп корп лат млн млрд мм напр нар нім обл оз оп оф пер пл пом поч пор пп прим пров просп проф ред рис рос розд рр св сек спр сс ст стор табл тел тис укр упоряд хв шт');
   const isAbbreviation = word => word.length === 1 || ABBREVIATIONS.has(word.toLocaleLowerCase('uk'));
 
   // Діапазон чисел чи щось инше: «Гаряча лінія 15-35», «Боїнг 737-800», «кабінет 5-12» і «о 18-30» — не діапазони.
@@ -24,7 +26,7 @@
   const SHORT_PHONES = new Set(['15-35']);
   function isRange(from, sign, to, before, after) {
     // «У 2025 — 3000 учасників», «модуль 2 — 11 відео»: довге тире з пробілами стоїть між частинами речення.
-    if (/—/u.test(sign) && sign.length > 1) return false;
+    if (/—/u.test(sign) && sign.length > 1) return [from, to].every(year => /^(?:1\d|20)\d\d$/u.test(year));
     if (sign.length > 1 && /^(?:19|20)\d\d$/u.test(from) && !/^(?:19|20|21)\d\d$/u.test(to)) return false;
     if (COUNTED.test(after)) return true;
     if (NOT_RANGE_AFTER.test(before)) return false;
@@ -60,6 +62,10 @@
     [/^/u, /^(?!але$|проте$|однак$|бо$)/u, /^\s*(?:$|[.;:!?…»)\]—–])/u],
     [/^/u, /^(?:як|де|куди|звідки|чому|навіщо|скільки|наскільки|хто|кого|кому|ким|коли)$/u, /^\s*,/u]
   ];
+
+  // Регістр цілої фрази: усі великі або лише перша літера.
+  const phraseCase = (from, to) => from === from.toLocaleUpperCase('uk') ? to.toLocaleUpperCase('uk')
+    : from[0] === from[0].toLocaleUpperCase('uk') ? to[0].toLocaleUpperCase('uk') + to.slice(1) : to;
 
   function create(spell) {
     const suggestionCache = new Map();
@@ -184,8 +190,10 @@
       if (['коли', 'якщо'].includes(word) && ['ще', 'вже', 'уже'].includes(previous)) return true;
       if (GLUED.some(([before, value, after]) => value.test(word) && before.test(clause) && after.test(rest))) return true;
       // «Антимайдан, учасники якого…»: кома вже стоїть перед іменником, від якого залежить «якого».
-      return /^(?:як|котр)(?:ого|ої|их)$/u.test(word) && !NO_COMMA_AFTER_PREPOSITION.has(previous)
-        && /(?:,\s+|\()(?!(?:і|й|та|але|а|бо|що|коли|щоб)\s)(?:[\p{L}’'-]+\s+){1,4}$/u.test(clause);
+      // «Учора, 5 травня, ми відвідали музей якого…»: після коми вже є присудок чи підмет, тож це инша кома.
+      const phrase = /^(?:як|котр)(?:ого|ої|их)$/u.test(word) && !NO_COMMA_AFTER_PREPOSITION.has(previous)
+        && clause.match(/(?:,\s+|\()(?!(?:і|й|та|але|а|бо|що|коли|щоб)\s)((?:[\p{L}’'-]+\s+){1,4})$/u);
+      return Boolean(phrase) && !phrase[1].trim().split(/\s+/u).some(item => /^(?:я|ти|він|вона|воно|ми|ви|вони)$/iu.test(item) || rules.verbForm(item));
     }
 
     function analyze(input, options = {}, personalWords = [], sharedData = {}) {
@@ -238,7 +246,8 @@
       const knownWhole = word => hyphenated.some(item => word.start >= item.start && word.end <= item.end && accepted(item.value, personal, sharedGenitive));
 
       // Частина слова або скорочення: «100-річчя», «1920-х», «учасник(ця)», «волонтер(к)и», «р.», «Ю. Липа».
-      const shortened = word => /(?:\d[-‑–]|\p{L}\((?:\p{Ll}{1,4}\/)?-?|\p{L}\(\p{Ll}{1,4}\))$/u.test(text.slice(Math.max(0, word.start - 8), word.start))
+      const shortened = word => (/\d[-‑–]$/u.test(text.slice(Math.max(0, word.start - 2), word.start)) && (word.value.length < 4 || accepted('сто' + word.value, personal, sharedGenitive)))
+        || /(?:\p{L}\((?:\p{Ll}{1,4}\/)?-?|\p{L}\(\p{Ll}{1,4}\))$/u.test(text.slice(Math.max(0, word.start - 8), word.start))
         || (text[word.end] === '.' && (isAbbreviation(word.value) || engine.acceptedAbbreviation(word.value + '.') || sharedAbbreviations.has(norm(word.value + '.').toLocaleLowerCase('uk'))));
 
       for (const item of edited.reviews) issue(item.start, item.end, 'rvn', item.message, item.replacements);
@@ -253,7 +262,7 @@
           const alphabet = { a: 'а', c: 'с', e: 'е', i: 'і', o: 'о', p: 'р', x: 'х', y: 'у', A: 'А', B: 'В', C: 'С', E: 'Е', H: 'Н', I: 'І', K: 'К', M: 'М', O: 'О', P: 'Р', T: 'Т', X: 'Х' };
           const repaired = [...word.value].map(c => alphabet[c] || c).join('');
           issue(word.start, word.end, 'spelling', 'У слові змішані латинські та кириличні літери.', accepted(repaired, personal, sharedGenitive) ? [repaired] : [], { word: word.value });
-        } else if (settings.spelling && !personalWord && !accepted(word.value, personal, sharedGenitive) && !knownWhole(word) && !shortened(word)) {
+        } else if (settings.spelling && !personalWord && !UNDOTTED.test(word.value) && !accepted(word.value, personal, sharedGenitive) && !knownWhole(word) && !shortened(word)) {
           issue(word.start, word.end, 'spelling', 'Слово не знайдено в українському словнику та винятках РВН. Можлива помилка; власну назву можна додати до особистого словника.', [], { word: word.value });
         }
         const prev = words[index - 1];
@@ -308,14 +317,22 @@
           const start = m.index + m[1].length;
           // Рядок до знака, яким могло закінчитися попереднє речення.
           const before = m[1] ? text.slice(text.lastIndexOf('\n', m.index) + 1, m.index + 1) : '';
-          const last = before.match(/(\p{L}+)\.$/u);
+          const last = before.slice(-30).match(/(\p{L}+)\.$/u);
           if (last && isAbbreviation(last[1])) return;
           // Малу літеру мають рядки списку («1. купити…», «папір;»), слово після «?..» і ряд коротких питань («Скасувати? перенести?»).
-          if (/^\s*\d+\.$|\.\.$/u.test(before) || /^[^\n]*;[ \t]*(?:\n|$)/u.test(text.slice(start))) return;
-          if (before.endsWith('?') && (before.slice(0, -1).split(/[.!?…:«]/u).at(-1).match(/\p{L}+/gu) || []).length < 4) return;
+          if (/^\s*\d+\.$|\.\.$/u.test(before) || /^[^\n]*;[ \t\r]*(?:\n|$)/u.test(text.slice(start))) return;
+          if (before.endsWith('?') && /^[^.!?…\n]*\?/u.test(text.slice(start)) && (before.slice(0, -1).split(/[.!?…:«]/u).at(-1).match(/\p{L}+/gu) || []).length < 4) return;
           issue(start, start + m[2].length, 'punctuation', 'Можливий початок речення: тут може бути потрібна велика літера.', [m[2][0].toLocaleUpperCase('uk') + m[2].slice(1)]);
         });
-        let spare = 0;
+        let spare = 0, closed = -1;
+        // «Привіт :)», «Дякую))», «Готові?)» — усмішка, а не загублена дужка; «(стор. 15))» — не усмішка.
+        const smile = i => {
+          let from = i, to = i;
+          while (text[from - 1] === ')') from--;
+          while (text[to + 1] === ')') to++;
+          if (/[:;]-?$/u.test(text.slice(Math.max(0, from - 2), from))) return true;
+          return closed < from && ((to > from ? /[\p{L}?!…]$/u : /[?!…]$/u).test(text.slice(Math.max(0, from - 1), from)) && /^(?:[\s»“.,]|$)/u.test(text[to + 1] ?? ''));
+        };
         const stack = [], pairs = { ')': '(', ']': '[', '}': '{', '»': '«' };
         for (let i = 0; i < text.length; i++) {
           const protectedRange = ranges.find(r => i >= r.start && i < r.end);
@@ -323,12 +340,16 @@
           const c = text[i];
           // Смайлик «:(» — не дужка.
           if (c === '(' && /[:;]-?\(*$/u.test(text.slice(Math.max(0, i - 6), i)) && !/[\p{L}\d]/u.test(text[i + 1] ?? '')) continue;
+          if (c === '\n') spare = 0;
           if ('([{«'.includes(c)) stack.push({ c, i });
           else if (pairs[c]) {
             // «1) папір», «а) ручки»: дужка нумерації пари не має, а якщо закрила чужу, то наступна «)» — не зайва.
             const marker = c === ')' && /(?:^|[\s(«])(?:\d{1,3}\p{L}?|\p{L})$/u.test(text.slice(Math.max(0, i - 5), i));
-            if (stack.at(-1)?.c === pairs[c]) { stack.pop(); if (marker) spare++; }
-            else if (marker || (c === ')' && /[:;]-?\)*$/u.test(text.slice(Math.max(0, i - 6), i)))) continue;
+            // «Прийшов о 7)»: номер серед речення — позначка лише після попереднього («1) …, 2) …»).
+            const count = marker && text.slice(0, i).match(/(?<=\p{L}[ \t]+)(\d{1,3})$/u)?.[1];
+            const listed = marker && (!count || count === '1' || new RegExp(`(?<!\\d)${count - 1}\\)`, 'u').test(text.slice(0, i)));
+            if (stack.at(-1)?.c === pairs[c]) { stack.pop(); closed = i; if (listed && /^[ \t]+[\p{L}\d«]/u.test(text.slice(i + 1, i + 9))) spare++; }
+            else if (listed || (c === ')' && smile(i))) continue;
             else if (c === ')' && spare > 0) spare--;
             else issue(i, i + 1, 'punctuation', 'Закривальна дужка або лапка не має відповідного відкривального знака.');
           }
@@ -349,7 +370,7 @@
         ];
         for (const [pattern, replace, reason] of phrases) matches(pattern, m => {
           if (m.index > 0 && /\p{L}/u.test(text[m.index - 1]) || /\p{L}/u.test(text[m.index + m[0].length] || '')) return;
-          issue(m.index, m.index + m[0].length, 'grammar', reason, [engine.caseLike(m[0], replace(m))]);
+          issue(m.index, m.index + m[0].length, 'grammar', reason, [phraseCase(m[0], replace(m))]);
         });
         // Узгодження займенника з дієсловом і прикметника з іменником, кальки в усіх формах (за словником).
         rules.grammar({ text, words, issue, joined: contiguous });

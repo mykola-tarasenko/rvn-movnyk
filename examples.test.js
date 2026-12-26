@@ -32,6 +32,19 @@ for (const name of files('changes', '.tsv')) test(`виправлення й п�
   assert.equal(wrong.length, 0, `\n  ${wrong.length}:\n  ${wrong.join('\n  ')}`);
 });
 
+// Заголовок чи рядок без крапки — теж межа: слово з кінця одного рядка не керує першим словом наступного.
+test('сусідні рядки не впливають один на одного', () => {
+  const wrong = [];
+  for (const name of files('right', '.txt')) {
+    const list = lines('right', name).map(line => line.replace(/[.!?…]+$/u, ''));
+    for (let index = 1; index < list.length; index++) {
+      const text = list[index - 1] + '\n\n' + list[index], result = proofreader.analyze(text).text;
+      if (result !== text) wrong.push(JSON.stringify(text) + '\n    змінено: ' + JSON.stringify(result));
+    }
+  }
+  assert.equal(wrong.length, 0, `\n  ${wrong.length}:\n  ${wrong.join('\n  ')}`);
+});
+
 test('повторна перевірка прикладів нічого не міняє', () => {
   for (const name of files('changes', '.tsv')) for (const line of lines('changes', name)) {
     const once = proofreader.analyze(line.split('\t')[0]).text;

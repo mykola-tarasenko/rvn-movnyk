@@ -2,7 +2,7 @@
 Стежте за нами: instagram.com/rvn_example, t.me/rvn_example.
 Документація є на core.telegram.org/bots/api.
 Https://instagram.com/rvn_example
-Пишіть @odesa_telegram або @instagram.
+Пишіть @rvn_example_telegram або @instagram_example.
 Надішліть план_2024-2025.docx і матеріали.pdf.
 Файл (звіт.docx) надіслано.
 Є копія: звіт(1).docx.
@@ -49,7 +49,7 @@ Https://instagram.com/rvn_example
 Це писав Франко[^2].
 - [ ] справа перша
 - [x] справа друга
-Тел.:(048)722-15-30
+Тел.:(048)000-00-00
 Прийдуть усі:(так і чекаємо).
 Не прийде:point_down:
 Привіт :)

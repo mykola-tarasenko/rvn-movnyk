@@ -162,7 +162,7 @@
     ['Монблан', 'Мон-Блян', NAME_ENDINGS], ['Лувр', 'Лювр', NAME_ENDINGS], ['Євфрат', 'Ефрат', NAME_ENDINGS], ['Евфрат', 'Ефрат', NAME_ENDINGS]])
     stem(from, to, endings, 'loans', 'Назва за путівником', { capital: true, place: true });
   // Так звуться й живі люди, а їхніх імен не змінюємо; для історичних постатей — підказка.
-  const PERSON = { capital: true, review: 'Може бути ім’я чи прізвище живої людини — його не змінюйте. Історичну постать чи назву за путівником пишемо так.' };
+  const PERSON = { capital: true, review: 'Може бути ім’я чи прізвище живої людини, а їх не змінюємо. Історичну постать чи назву за путівником пишемо так.' };
   for (const [from, to, endings] of [['Гюго', 'Гюґо', ['']], ['Гете', 'Ґете', ['']], ['Гріг', 'Ґріґ', NAME_ENDINGS], ['Густав', 'Ґустав', NAME_ENDINGS], ['Гергард', 'Ґергард', NAME_ENDINGS],
     ['Ламартін', 'Лямартін', NAME_ENDINGS], ['Коломбо', 'Кольомбо', ['']], ['Афон', 'Атос', ['', 'у', 'ом', 'і']], ['Агафангел', 'Агатангел', NAME_ENDINGS],
     ['Варфоломі', 'Вартоломі', ['й', 'я', 'ю', 'єві', 'єм', 'ї']]]) stem(from, to, endings, 'loans', 'Назва за путівником', PERSON);
@@ -299,6 +299,8 @@
   // Перед словом, звичним у множині, означення на -льні, -ені, -ані теж вказує на множину: «спільні цінності», «обмежені можливості».
   const PLURAL_ADJECTIVE = /[ьеєа]ні$/u;
   const VERBAL = /(?:ти|тися|ть|ться|ли|лися|ла|лася|ло|лося|ав|яв|ив|ув|мо|мося|те|еш|єш|иш|ує|ює|ає|яє|іє)$/u;
+  // Після них — родовий: «досягли домовлености», «дотримуємося домовлености», тож множини тут немає.
+  const GENITIVE_VERB = /^(?:не)?(?:досяг|дотрим|зазна|набу[влт]|позбу|позбав|уник|прагн|домаг|домо[гж]|доміг)/u;
   const LACKING = /^\s+(?:не|немає|нема|бракує|бракувало|забракло|вистачає|вистачило|вистачало|досить|мало|багато)(?!\p{L})/u;
   // -ості тут не від -ість: множина прикметників та іменників (прості люди, гості, довгохвості) і місцевий чоловічого роду (у пості, на мості).
   const NOT_ABSTRACT = /^(?:\p{L}*(?:прості|хвості)|(?:кіно)?гості|(?:аван|блок|еко|ре|спец|фор)?пості|(?:по|радіо|теле)?мості|(?:з|на|пере|під|при|роз)?рості|голокості|хості|тості|компості|шості|дев'яності|холості|корості|безості|(?:без|грубо|сухо|худо)кості)$/u;
@@ -340,7 +342,7 @@
     String.raw`(?<address>(?:[A-Za-z][A-Za-z\d+.-]{1,9}:\/\/|[Ww]ww\.)[^\s<>«»“”„"]+` +
       String.raw`|(?<![\p{L}\d_@.-])(?:[\p{L}\d][\p{L}\d-]*\.)+(?:${ZONES})(?![\p{L}\d_-])(?::\d+)?(?:[\/?#][^\s<>«»“”„"]*)?)`,
     // Назва файлу може мати крапки й номер копії: «звіт.2026(1).docx».
-    String.raw`(?<![\p{L}\d_.–-])[\p{L}\p{M}\d_'’–-]+(?:(?:\.|\([\p{L}\d]*\))[\p{L}\p{M}\d_'’–-]*)*\.(?:${FILE_TYPES})(?![\p{L}\d])`,
+    String.raw`(?<![\p{L}\p{M}\d_.'’–-])[\p{L}\p{M}\d_'’–-]+(?:(?:\.|\([\p{L}\d]*\))[\p{L}\p{M}\d_'’–-]*)*\.(?:${FILE_TYPES})(?![\p{L}\d])`,
     /(?<![\p{L}\d_.@])@[A-Za-z\d_](?:[A-Za-z\d_.]*[A-Za-z\d_])?/u.source,
     /(?<![\p{L}\d_&\/#])#[\p{L}\p{M}\d_]*\p{L}[\p{L}\p{M}\d_]*(?:['’ʼ]\p{L}+)*/u.source,
     /<[^>\n]+>|\b[A-Za-z]:[\\/][^\s]+/u.source
@@ -379,7 +381,7 @@
     const maybeSubject = pluralProne && PLURAL_VERB.test(rest.split(/[,.!?…;:\n]/u)[0]);
     const ambiguous = { kind: 'ambiguous', reason: 'Ця форма може бути родовим, давальним, місцевим відмінком або множиною. Якщо тут «кого? чого?», потрібне -и.' };
     const plural = { kind: 'other', reason: 'Тут імовірніша множина.' };
-    if (/\d[ \t]*$/u.test(text.slice(0, words[index].start))) return plural;
+    if (/\d[ \t]*$/u.test(text.slice(Math.max(0, words[index].start - 9), words[index].start))) return plural;
     let j = index - 1;
     for (; j >= Math.max(0, index - 7); j--) {
       const prev = words[j], gap = text.slice(prev.end, words[j + 1].start), before = words[j - 1]?.lower, comma = /,/u.test(gap);
@@ -426,7 +428,7 @@
         else if (comma && n === j && pluralProne && !(genitiveForm(prev.lower) && genitiveContext(words, j, text, depth + 1).kind === 'genitive')) return LACKING.test(rest) ? ambiguous : plural;
       }
       if (prev.lower === 'ні') continue;
-      if (PLURAL_BEFORE.test(prev.lower) || (pluralProne && (PLURAL_ADJECTIVE.test(prev.lower) || (VERBAL.test(prev.lower) && before !== 'не')))) return plural;
+      if (PLURAL_BEFORE.test(prev.lower) || (pluralProne && (PLURAL_ADJECTIVE.test(prev.lower) || (VERBAL.test(prev.lower) && before !== 'не' && !GENITIVE_VERB.test(prev.lower))))) return plural;
       return ambiguous;
     }
     // На початку речення форма на -і — здебільшого підмет: «Можливості зросли», «Області отримали кошти».
@@ -460,7 +462,7 @@
     if (number && lower !== 'з') return null;
     // Будь-який знак, крім лапок, — пауза (before = ''). Після абревіятури, латиниці, числа й «р.» вимова невідома (before = null).
     const year = prev?.lower === 'р' && /^\.[^\S\n]+$/u.test(gap) && word.value === lower;
-    const before = year || number ? null : !prev || /[^\s«»„“”"'*_~]/u.test(gap) ? ''
+    const before = year || number ? null : !prev || /[^\s«»„“”"'*_~]|\n/u.test(gap) ? ''
       : acronym(prev.value) || /[a-z]$/iu.test(out[index - 1]) ? null : out[index - 1].toLocaleLowerCase('uk').replace(/\u0301/gu, '');
     if (acronym(words[index + 1].value) && (lower === 'з' || (['у', 'в'].includes(lower) && /^[лмнрсф]/u.test(next.lower)))) return null;
     if (lower === 'з') {
@@ -485,7 +487,7 @@
     return before && VOWEL.test(before) ? 'й' : 'і';
   }
   // Телеграм чи телеграма (депеша)? true — соцмережа, 'maybe' — лише підказка, false — не чіпати.
-  const SOCIAL_WORDS = new RegExp('^(?:(?:соцмереж|месенджер|дописувач|підписни[кц]|підписк|чатик|інстаґрам|інстаграм)\\p{L}*|підписок|сториз|(?:канал|чат|бот|допис|директ)(?:|а|у|ові|ом|і|и|ів|ам|ами|ах)|підпи[сш]\\p{L}*с[яь])$', 'u');
+  const SOCIAL_WORDS = new RegExp('^(?:(?:соцмереж|месенджер|дописувач|підписни[кц]|підписк|чатик|інстаґрам|інстаграм|instagram)\\p{L}*|підписок|сториз|(?:канал|чат|бот|допис|директ)(?:|а|у|ові|ом|і|и|ів|ам|ами|ах)|підпи[сш]\\p{L}*с[яь])$', 'u');
   const COUNTED_BEFORE = /^(?:багато|мало|кілька|декілька|скільки|стільки|кількасот|безліч|чимало|решта|стос|сотн[яіюь]|сотень|тисяч[аіу]?|десят(?:ок|ки|ків)|сто|двісті|(?:три|чотири)ста|п'ять|шість|сім|вісім|дев'ять|десять|сорок|дев'яносто|[\p{L}']+(?:дцять|десят|сот))$/u;
   function socialPlatformContext(words, index, text) {
     const word = words[index], gap = text.slice(words[index - 1]?.end || 0, word.start);
@@ -505,7 +507,7 @@
     const latin = item => item && /^[a-z]/iu.test(item.value);
     const after = next ? text.slice(word.end, next.start) : '', near = latin(next) && /^[ \t]+$/u.test(after);
     const line = text.slice(text.lastIndexOf('\n', word.start - 1) + 1).split('\n', 1)[0];
-    return !/[а-яіїєґ]/iu.test(line) || (near && isUpper(next.value[0])) || (near && latin(prev) && /^[ \t]+$/u.test(text.slice(prev.end, word.start)))
+    return (!/[а-яіїєґ]/iu.test(line) && (line.match(/[a-z]{2,}/giu) || []).filter(item => !/^(?:instagram|telegram)$/iu.test(item)).length > 1) || (near && isUpper(next.value[0]) && !/^(?:instagram|telegram)$/u.test(next.lower)) || (near && latin(prev) && /^[ \t]+$/u.test(text.slice(prev.end, word.start)))
       || (/^,?[ \t]+$/u.test(after) && /^(?:inc|llc|ltd)$/u.test(next.lower));
   }
   function rootStatus(rule, lower) {
@@ -609,7 +611,7 @@
     let governor = null, governorIndex = -1, sentenceStart = false, ordinal = false, j = head - 1;
     for (; j >= 0 && head - j <= 7; j--) {
       const gap = gapAfter(j), lower = words[j].lower, next = modifiers[0] === j + 1;
-      if (words[j].protected || !(/^(?:\s|\d|(?<=\d)[–-])*$/u.test(gap) || (next && /^,[ \t]+$/u.test(gap) && attribute(j)))) { sentenceStart = /[.!?…\n]/u.test(gap); break; }
+      if (words[j].protected || !(/^(?:[^\S\n]|\d|(?<=\d)[–-])*$/u.test(gap) || (next && /^,[ \t]+$/u.test(gap) && attribute(j)))) { sentenceStart = /[.!?…\n]/u.test(gap); break; }
       if (TRANSPARENT.has(lower) || (next && j > 0 && ['і', 'й', 'та'].includes(lower) && spaced(j - 1) && attribute(j - 1)) || (plural && /[иі]м$/u.test(lower))) continue;
       if (attribute(j)) modifiers.unshift(j);
       else if (numbered(j)) ordinal ||= /^(?:й|ий|ій)$/u.test(lower);
@@ -724,14 +726,17 @@
     const plain = value => value.normalize('NFC').replace(/[’ʼ`]/gu, "'").replace(/\s+/gu, ' ').trim();
     const entries = new Set(own.map(plain)), longest = Math.max(0, ...[...entries].map(value => (value.match(WORDS) || []).length)), kept = new Set();
     words.forEach((word, index) => {
-      for (let size = 1; size <= longest && words[index + size - 1]; size++)
-        if (entries.has(plain(text.slice(word.start, words[index + size - 1].end)))) for (let k = 0; k < size; k++) kept.add(words[index + k]);
+      for (let size = 1; size <= longest && words[index + size - 1]; size++) {
+        const value = plain(text.slice(word.start, words[index + size - 1].end));
+        // На початку речення велика літера нічого не каже: «марафон» у словнику боронить і «Марафон завтра».
+        if (entries.has(value) || (startsSentence(words, index, text) && entries.has(value[0].toLocaleLowerCase('uk') + value.slice(1)))) for (let k = 0; k < size; k++) kept.add(words[index + k]);
+      }
     });
     return kept;
   }
   const isTitleCase = value => value[0] !== value[0].toLocaleLowerCase('uk') && (value.length === 1 || value !== value.toLocaleUpperCase('uk'));
   // Крапка після ініціяла чи скорочення речення не закінчує: «О. Лагуна», «м. Гранада».
-  const SHORTENED = /(?<!\p{L})(?:\p{Lu}|м|с|п|пп|о|р|св|гр|ім|вул|просп|пров|бул|пл|обл|смт|тов|проф|доц|акад|див)$/u;
+  const SHORTENED = /(?<!\p{L})(?:\p{Lu}|м|с|п|пп|о|р|св|гр|ім|вул|просп|пров|бул|бульв|пл|обл|смт|тов|проф|доц|акад|див|інж|ред|худ|ген|оз)$/u;
   function startsSentence(words, index, text) {
     if (index === 0) return true;
     const gap = text.slice(words[index - 1].end, words[index].start);
@@ -831,7 +836,7 @@
     'ля-манш ля-маншу ля-маншем ля-манші ля-маншський ї').split(' ')) accepted.add(word);
   for (const word of shared.words) accepted.add(word.toLocaleLowerCase('uk'));
   const abbreviations = new Set(shared.abbreviations.map(word => word.toLocaleLowerCase('uk')));
-  const api = { edit, tokenize, protectedRanges, genitiveForm, genitiveContext, caseLike, rootForm, standardForms, shiftedSources, shiftedGender,
+  const api = { edit, startsSentence, tokenize, protectedRanges, genitiveForm, genitiveContext, caseLike, rootForm, standardForms, shiftedSources, shiftedGender,
     roots: () => ROOTS.map(rule => ({ ...rule, status: lower => rootStatus(rule, lower) })),
     accepted: word => {
       const lower = word.toLocaleLowerCase('uk');

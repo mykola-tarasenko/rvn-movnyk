@@ -43,10 +43,11 @@
   const TIME_NOUNS = new Set('рік місяць тиждень день година хвилина вечір ранок ніч'.split(' '));
   const DAYTIME = new Set('ранку вечора ночі дня'.split(' '));
   // Назви істот, у яких знахідний множини збігається з родовим (крім тих, що є в grammar-rules.js).
-  const PEOPLE = new Set(('кіт пес собака автор авторка актор актриса архітектор боєць воїн вояк брат сестра дід бабуся онук онука приятель приятелька гравець громадянин громадянка дизайнер дизайнерка директор директорка донька дочка дослідник дослідниця історик кандидат кандидатка ' +
+  const PEOPLE = new Set(('інспектор модератор оператор копірайтер спонсор водій продавець відвідувач відвідувачка власник власниця офіціант офіціянт турист туристка біженець біженка побратим мовознавець тарасівець пташка кіт пес собака автор авторка актор актриса архітектор боєць воїн вояк брат сестра дід бабуся онук онука приятель приятелька гравець громадянин громадянка дизайнер дизайнерка директор директорка донька дочка дослідник дослідниця історик кандидат кандидатка ' +
     'керівник керівниця командир координатор координаторка лектор лекторка лікарка лавреат лавреатка менеджер менеджерка митець мисткиня музикант одесит одеситка окупант офіцер перекладач перекладачка ' +
     'переможець переможниця письменник письменниця підписник підписниця підприємець підприємиця помічник помічниця поет поетеса поліціянт правник правниця професор режисер режисерка редактор редакторка родич ' +
     'росіянин солдат спікер спікерка син співак співачка товариш українець українка фотограф хлопчик дівчинка художник художниця школяр школярка юнак юрист юристка').split(' '));
+  const SPAN_BEFORE = new Set('протягом упродовж впродовж уподовж кожні через'.split(' '));
   const ACCUSATIVE_BEFORE = new Set('на про через за у в'.split(' '));
   // Дієслова без прямого додатка: «прийшло 3 волонтерів» — помилка, а «нагородили 3 волонтерів» — ні.
   const INTRANSITIVE = new Set(('прийти приходити прибути прибувати приїхати приїздити приїжджати бути жити працювати стати ставати вийти виходити зайти заходити увійти входити ' +
@@ -143,7 +144,9 @@
     if (rules?.available) {
       const written = lower.replace(/’/gu, "'"), lemmas = rules.lemmas(lower), nouns = lemmas.filter(rules.isNoun);
       // «Запити», «плакати» — ще й неозначена форма дієслова; иншого прочитання бути не може.
-      if (!nouns.length || !lemmas.every(lemma => nouns.includes(lemma) || (lemma === written && rules.isVerb(lemma)))) return null;
+      // «Назви», «зміни» — ще й наказовий спосіб (назвіть), а «авторів», «клубів» — присвійний прикметник чи минулий час: після числа це іменник.
+      const imperative = lemma => rules.isVerb(lemma) && /и$/u.test(written) && spell.forms(lemma).includes(written.slice(0, -1) + 'іть');
+      if (!nouns.length || !lemmas.every(lemma => nouns.includes(lemma) || (lemma === written && rules.isVerb(lemma)) || imperative(lemma) || (type === 'few' && /ів$/u.test(written)))) return null;
       const form = guessedForm(lower, type, spell);
       return form && nouns.some(lemma => spell.forms(lemma).includes(form.replace(/’/gu, "'"))) ? form : null;
     }
@@ -190,7 +193,12 @@
     const gapBefore = index => text.slice(tokens[index - 1].end, tokens[index].start);
     const nounOnly = word => { const found = lemmas(word); return found.length > 0 && found.every(lemma => rules.isNoun(lemma) && !TIME_NOUNS.has(lemma)); };
     // Число — номер, час, дата, частка чи рік, а не кількість: «№ 5», «18:00», «28.12», «2/3», «COVID-19», «ст. 30».
+    const verdicts = new Map();
     function notQuantity(index) {
+      if (!verdicts.has(index)) verdicts.set(index, judge(index));
+      return verdicts.get(index);
+    }
+    function judge(index) {
       const token = tokens[index], before = text.slice(Math.max(0, token.start - 3), token.start);
       if (/№\s?$|\d[:./]$|[\p{L}\d]-$/u.test(before) || /^\d+\.\d+$/u.test(token.value)) return true;
       const previous = tokens[index - 1];
@@ -231,22 +239,28 @@
       return !TIME_NOUNS.has(lemmas(previous)[0]) && engine.genitiveContext(tokens, index, text).kind === 'genitive';
     }
     // Найближче дієслово ліворуч у тій самій частині речення.
-    function verbBefore(index) {
+    function verbBefore(index, across = false) {
       if (!rules?.available) return null;
       for (let k = index - 1; k >= Math.max(0, index - 8); k--) {
-        if (/[.!?…:;\n—–]/u.test(gapBefore(k + 1)) || (/,/u.test(gapBefore(k + 1)) && !(tokens[k - 1] && isDigit(tokens[k - 1])))) return null;
+        if (across && k === index - 1) { /* двокрапка перед переліком */ } else if (/[.!?…:;\n—–]/u.test(gapBefore(k + 1)) || (/,/u.test(gapBefore(k + 1)) && !(tokens[k - 1] && isDigit(tokens[k - 1])))) return null;
         const form = rules.verbForm(tokens[k].value), found = lemmas(tokens[k]);
         if (form || (found.length && found.every(rules.isVerb))) return { form, lemma: found.find(rules.isVerb), last: k };
         if (/(?:[аяеєу]но|[иіуо]то)$/u.test(tokens[k].lower) && !found.some(rules.isNoun)) return { form: 'impersonal', lemma: null, last: k };
       }
       return null;
     }
+    // «Шукаємо: 3 волонтерів», «Шукаємо:⏎• 2 волонтерів⏎• 3 дизайнерів» — дієслово перед двокрапкою керує всім переліком.
+    function leadVerb(index) {
+      const from = Math.max(0, tokens[index].start - 400), lead = text.slice(from, tokens[index].start).match(/:[ \t]*(?:[^\n:.]*,[ \t]*|(?:\n+[ \t]*(?:[–—•*-]|\d+[.)])[^\n:]*)+)?$/u);
+      const first = lead ? tokens.findIndex(token => token.start > from + lead.index) : -1;
+      return first > 0 ? verbBefore(first, true) : null;
+    }
     // Знахідний істот: «нагородили 3 волонтерів», «на 2 учасників», але не «прийшло 3 волонтерів», «взяли участь 3 студентів».
     function accusativePersons(index) {
       const previous = tokens[index - 1];
       if (!previous) return false;
       if (onlySpaces(previous, tokens[index]) && ACCUSATIVE_BEFORE.has(previous.lower)) return true;
-      const verb = verbBefore(index);
+      const verb = verbBefore(index) || leadVerb(index);
       return Boolean(verb) && !INTRANSITIVE.has(verb.lemma) && !/(?:ся|сь)$/u.test(tokens[verb.last].lower) && !tokens.slice(verb.last, index).some(token => token.lower === 'участь');
     }
     // «Уже 5 день без світла», «учора 5 школа отримала листи», «вийшов 5 випуск», але «минуло 5 день», «провели 5 урок».
@@ -295,7 +309,7 @@
       if (digit && !scale && !abbreviation && /^\p{Lu}\p{Ll}/u.test(target.value)) { i = end; continue; }
       // «Дві майстер-кляси», «п’ять веб-сторінок»: число узгоджується з останньою частиною, а перша може бути незмінна.
       if (/^-\p{L}/u.test(text.slice(target.end))) { i = end; continue; }
-      if (months.has(target.lower) || (/^\d{3,4}$/u.test(first.value) && Number(first.value) <= 2100 && ['рік', 'року', 'році'].includes(target.lower))) { i = end; continue; }
+      if (months.has(target.lower) || (/^\d{3,4}$/u.test(first.value) && Number(first.value) <= 2100 && ['рік', 'року', 'році'].includes(target.lower) && tokens[nounIndex + 1]?.lower !== 'тому')) { i = end; continue; }
       // «20 чоловік», «50 грам» — теж правильні лічильні форми; «1 прим.» — скорочення.
       if ((type === 'many' && ['чоловік', 'грам'].includes(target.lower)) || (target.lower === 'прим' && text[target.end] === '.')) { i = end; continue; }
       const candidates = formIndex.get(target.lower);
@@ -338,10 +352,16 @@
         // «Учениця 35 школи», «особа з інвалідністю 1 групи», «близько 10 години», «дієслово 2 особи однини»; але «тур 3 дня», «лекція 2 година» — помилки.
         const governed = locative || ['близько', 'наприкінці'].includes(previous?.lower) || (!measured && afterNoun);
         const person = ['однини', 'множини'].includes(tokens[nounIndex + 1]?.lower);
-        if (SOMETIMES_ORDINAL.has(lemma) && (person || (nominative ? type !== 'one' && !(measured && afterNoun) && ordinalNominative(i, gender) : inGenitive && governed))) { i = end; continue; }
+        // Сам вислів доводить кількість: «протягом 15 день», «кожні 3 місяць», «100 рік тому», «через 2 година», «на 5 сторінка».
+        const following = tokens[nounIndex + 1];
+        const counted = nominative && (SPAN_BEFORE.has(previous?.lower) || (measured && following?.lower === 'тому' && onlySpaces(target, following))
+          || (gender === 'f' && /[ая]$/u.test(written) && ACCUSATIVE_BEFORE.has(previous?.lower)));
+        if (!counted && SOMETIMES_ORDINAL.has(lemma) && (person || (nominative ? type !== 'one' && !(measured && afterNoun) && ordinalNominative(i, gender) : inGenitive && governed))) { i = end; continue; }
         // Родовий або знахідний істот: «у складі 3 осіб», «нагородили 3 волонтерів», «протягом 1 години», «у 21 області».
-        const animate = candidates?.some(entry => entry.animate) || isPerson(paradigm?.lemma);
-        if (type === 'few' && has(plural) && (genitive || (animate && accusativePersons(i)))) { i = end; continue; }
+        // Присвійний прикметник («авторів», «козаків») буває лише від назв істот.
+        const inferred = !candidates && !paradigm;
+        const animate = candidates?.some(entry => entry.animate) || isPerson(paradigm?.lemma) || (inferred && lemmas(target).some(other => isPerson(other) || (!rules.isNoun(other) && !rules.isVerb(other))));
+        if (type === 'few' && (has(plural) || (inferred && /ів$/u.test(written))) && (genitive || (animate && accusativePersons(i)))) { i = end; continue; }
         if (type === 'one' && inGenitive && (genitive || locative)) { i = end; continue; }
       }
       if (target.lower !== correctForm.replace(/'/gu, '’')) report(target.start, target.end, REASONS[type], [correctForm]);

@@ -241,21 +241,15 @@
     };
     const joinedIn = (text, words, index) => index >= 0 && Boolean(words[index + 1]) && /^[ \t]+$/u.test(text.slice(words[index].end, words[index + 1].start));
     const isUpper = value => value.length > 1 && value === value.toLocaleUpperCase('uk');
-    // Крапка після ініціяла чи скорочення («Ю. Липа», «проф. Липа») речення не закінчує.
-    function startsSentence(words, index, text) {
-      if (index === 0) return true;
-      const previous = words[index - 1], gap = text.slice(previous.end, words[index].start);
-      return /[.!?…\n:]/u.test(gap) && !(/^\.\s*$/u.test(gap) && /^(?:\p{Lu}|ім|св|проф|доц|акад|гр|м|с|смт|вул)$/u.test(previous.value));
-    }
     // Прізвище, назва чи абревіятура, що збігається з іменником: «Юрій Липа розпочав», «селище Затока», «Департамент ОДА надали».
     // На початку речення велика літера нічого не каже, тож там шукаємо те саме слово з великої літери деінде або серед прізвищ.
     function properName(words, index, text) {
       const { value, lower } = words[index];
       if (isUpper(value)) return !isUpper(words[index + 1].value);
       if (!isCapitalized(value)) return false;
-      if (!startsSentence(words, index, text) || SURNAMES.has(lower)) return true;
+      if (!engine.startsSentence(words, index, text) || SURNAMES.has(lower)) return true;
       const lemma = bases(lower)[0];
-      return words.some((other, i) => i !== index && isCapitalized(other.value) && bases(other.lower)[0] === lemma && !startsSentence(words, i, text));
+      return words.some((other, i) => i !== index && isCapitalized(other.value) && bases(other.lower)[0] === lemma && !engine.startsSentence(words, i, text));
     }
     // Складений підмет з означеннями вимагає множини: «Тарас і його команда прийшли», «рада, адміністрація, громада підтримали».
     function coordinatedSubject(words, index, text) {
