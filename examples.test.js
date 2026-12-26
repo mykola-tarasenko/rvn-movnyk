@@ -1,0 +1,40 @@
+// Приклади з теки examples: правильного не чіпаємо, а помилки виправляємо саме так, як записано.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { create } = require('./proofreader.js');
+const dictionary = name => fs.readFileSync('node_modules/dictionary-uk/' + name, 'utf8');
+const proofreader = create(require('./lazy-spell.js').createSpell(dictionary('index.aff'), dictionary('index.dic')));
+const files = (dir, extension) => fs.readdirSync(path.join('examples', dir)).filter(name => name.endsWith(extension)).sort();
+const lines = (dir, name) => fs.readFileSync(path.join('examples', dir, name), 'utf8').split(/\r?\n/u).filter(line => line.trim() && !line.startsWith('##'));
+const hint = item => `${item.from}→${item.replacements.join('/')}`;
+
+for (const name of files('right', '.txt')) test(`правильні речення без змін і підказок: ${name}`, () => {
+  const wrong = [];
+  for (const text of lines('right', name)) {
+    const result = proofreader.analyze(text);
+    if (result.text !== text) wrong.push(`${text}\n    змінено: ${result.text}`);
+    for (const item of result.issues) wrong.push(`${text}\n    підказка: ${hint(item)} (${item.message})`);
+  }
+  assert.equal(wrong.length, 0, `\n  ${wrong.length}:\n  ${wrong.join('\n  ')}`);
+});
+
+for (const name of files('changes', '.tsv')) test(`виправлення й підказки за зразком: ${name}`, () => {
+  const wrong = [];
+  for (const line of lines('changes', name)) {
+    const [text, expected, hints] = line.split('\t');
+    const result = proofreader.analyze(text), wanted = expected === '=' ? text : expected;
+    if (result.text !== wanted) wrong.push(`${text}\n    вийшло: ${result.text}\n    має бути: ${wanted}`);
+    const found = result.issues.map(hint).join('; ') || '—';
+    if (hints !== '*' && found !== hints) wrong.push(`${text}\n    підказки: ${found}\n    мають бути: ${hints}`);
+  }
+  assert.equal(wrong.length, 0, `\n  ${wrong.length}:\n  ${wrong.join('\n  ')}`);
+});
+
+test('повторна перевірка прикладів нічого не міняє', () => {
+  for (const name of files('changes', '.tsv')) for (const line of lines('changes', name)) {
+    const once = proofreader.analyze(line.split('\t')[0]).text;
+    assert.equal(proofreader.analyze(once).text, once, line);
+  }
+});
