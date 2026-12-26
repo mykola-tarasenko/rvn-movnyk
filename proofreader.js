@@ -137,14 +137,14 @@
       return false;
     }
 
-    // Форма на -и там, де родового бути не може: пояснення й заміни або null, коли певности немає.
+    // Чому слово на -и (чи на -і) тут не може бути родовим однини: пояснення й заміни або null, коли певности немає.
     function notGenitive(words, index, text, sharedGenitive) {
-      const word = words[index], { lower, value } = word, modern = lower.slice(0, -1) + 'і', rest = text.slice(word.end);
-      if (!/и$/u.test(lower) || engine.genitiveForm(modern, sharedGenitive) !== lower || !correct(modern)) return null;
+      const word = words[index], { value } = word, modern = word.lower.replace(/и$/u, 'і'), lower = modern.slice(0, -1) + 'и', rest = text.slice(word.end);
+      if (!/[иі]$/u.test(word.lower) || engine.genitiveForm(modern, sharedGenitive) !== lower || !correct(modern)) return null;
       const like = [...words.slice(0, index), { ...word, lower: modern }, ...words.slice(index + 1)];
-      if (engine.genitiveContext(like, index, text).kind !== 'other') return null;
-      const fix = (message, ...singular) => ({ message: message + ' -и має лише родовий однини.', forms: [value.slice(0, -1) + 'і', ...singular].map(form => isUpper(value) ? form.toLocaleUpperCase('uk') : form) });
-      const plural = () => DENIED.test(rest) ? null : fix('Тут множина, а в ній закінчення -і.'), oblique = () => fix('Давальний і місцевий відмінки мають закінчення -і.');
+      if (engine.genitiveContext(like, index, text).kind === 'genitive') return null;
+      const fix = (message, ...singular) => ({ message: message + ', а -и має лише родовий однини.', forms: [value.slice(0, -1) + 'і', ...singular].map(form => isUpper(value) ? form.toLocaleUpperCase('uk') : form) });
+      const plural = () => DENIED.test(rest) ? null : fix('Тут множина: у ній закінчення -і'), oblique = () => fix('Давальний і місцевий відмінки мають закінчення -і');
       // «Критерій», «рівні» (рівень), «молоді» (молодь) — іменники; дієслово («повній!») не заважає.
       const isNoun = lemma => spell.kinds(lemma).some(kind => ['m', 'f', 'n', 'plural'].includes(kind));
       const adjective = item => spell.bases(item.lower).some(lemma => spell.kinds(lemma).includes('adjective')) && (/ій$/u.test(item.lower) || !spell.bases(item.lower).some(isNoun));
@@ -160,7 +160,7 @@
         if (LOCATIVE.has(before)) return many || (['у', 'в'].includes(before) && OWNED.test(rest)) ? null : oblique();
         if (DATIVE.has(before)) return many ? null : oblique();
         // «Про смерти» — або «смерті», або «смерть».
-        if (ACCUSATIVE.has(before)) return fix(`Після «${before}» — знахідний відмінок: у множині закінчення -і, в однині закінчення немає.`,
+        if (ACCUSATIVE.has(before)) return fix(`Після «${before}» — знахідний відмінок: у множині закінчення -і, в однині закінчення немає`,
           ...(many ? [] : /ости$/u.test(lower) ? [value.slice(0, -4) + 'ість'] : /ти$/u.test(lower) ? [value.slice(0, -1) + 'ь'] : []));
         if (PLURAL_BEFORE.has(before)) return plural();
         if (!/і$/u.test(before) || !adjective(words[i]) || RULES_GENITIVE.test(before)) return null;
@@ -329,7 +329,8 @@
         if (word.protected || !UK.test(word.value)) return;
         if (settings.ending && engine.genitiveForm(word.lower, sharedGenitive)) {
           const context = engine.genitiveContext(words, index, text);
-          if (context.kind === 'ambiguous') issue(word.start, word.end, 'case', context.reason, [engine.caseLike(word.value, engine.genitiveForm(word.lower, sharedGenitive))]);
+          // «У своїй спроможності» — місцевий, тож про родовий не питаємо.
+          if (context.kind === 'ambiguous' && !notGenitive(words, index, text, sharedGenitive)) issue(word.start, word.end, 'case', context.reason, [engine.caseLike(word.value, engine.genitiveForm(word.lower, sharedGenitive))]);
         }
         const personalWord = personalRanges.some(r => word.start >= r.start && word.end <= r.end);
         if (settings.spelling && !personalWord && /[a-z]/iu.test(word.value)) {
@@ -435,7 +436,7 @@
         issue(start, end, 'number', reason, replacements.map(value => engine.caseLike(text.slice(start, end), value))), spell, rules);
 
       if (settings.ending) words.forEach((word, index) => {
-        const found = !word.protected && notGenitive(words, index, text, sharedGenitive);
+        const found = !word.protected && /и$/u.test(word.lower) && notGenitive(words, index, text, sharedGenitive);
         // Правило числівників могло вже сказати те саме: «3 области» → «області».
         if (found && !issues.some(item => item.type === 'number' && item.start <= word.start && item.end >= word.end)) issue(word.start, word.end, 'case', found.message, found.forms);
       });
