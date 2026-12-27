@@ -26,9 +26,25 @@ test('лінивий словник не приймає слів, яких не�
   }
 });
 
+// Перше коло пошуку (слова за одну помилку) — те саме, що в nspell, тож звіряємо без винятків. Друге nspell веде стільки, скільки
+// треба, а ми — не довше за відведений час і без латинки та великих літер посеред слова. Тому друге коло звіряємо з великою
+// межею, а окремо перевіряємо, що межа діє: коли час вийшов, варіянтів немає, а знайдене першим колом лишається.
 test('перевірка регістру й варіянти заміни збігаються з nspell', () => {
   for (const word of [forms[100], forms[5000].toUpperCase(), forms[9000][0].toUpperCase() + forms[9000].slice(1), 'помилкка']) {
     assert.equal(lazy.correct(word), full.correct(word), word);
   }
-  for (const word of [forms[2000] + 'к', forms[7000].slice(1), 'словнк']) assert.deepEqual(lazy.suggest(word), full.suggest(word), word);
+  const typos = [2000, 7000, 21000, 48000, 90000].map(index => forms[index]).flatMap(form => [form + 'к', form.slice(1), form.slice(0, 2) + form.slice(1), form[1] + form[0] + form.slice(2)]);
+  for (const word of typos) assert.deepEqual(lazy.suggest(word, 60000), full.suggest(word), word);
+  assert.deepEqual(lazy.suggest('словнк', 60000), full.suggest('словнк'));
+});
+
+test('друге коло пошуку має межу часу, а перше — ні', () => {
+  const typo = forms[2000] + 'к', far = 'перевідклацьований';
+  assert.deepEqual(lazy.suggest(typo, 0), full.suggest(typo));
+  assert.deepEqual(lazy.suggest(far, 0), []);
+  const start = performance.now();
+  assert.deepEqual(lazy.suggest(far, 50), []);
+  assert.ok(performance.now() - start < 1500);
+  // Урваний пошук не псує наступного.
+  assert.deepEqual(lazy.suggest(typo), full.suggest(typo));
 });

@@ -6,6 +6,11 @@ const engine = require('./engine.js');
 const { create } = require('./proofreader.js');
 const dic = fs.readFileSync('node_modules/dictionary-uk/index.dic', 'utf8');
 const spell = require('./lazy-spell.js').createSpell(fs.readFileSync('node_modules/dictionary-uk/index.aff', 'utf8'), dic);
+// Словник незмінний, а про ту саму форму його питають у кожному проході: пам'ятаємо відповідь, инакше перевірки всього словника вдвічі довші.
+for (const name of ['correct', 'bases', 'forms']) {
+  const ask = spell[name].bind(spell), answers = new Map();
+  spell[name] = word => { if (!answers.has(word)) answers.set(word, ask(word)); return answers.get(word); };
+}
 const proofreader = create(spell);
 const analyze = (text, options) => proofreader.analyze(text, options);
 const lemmas = [...new Set(dic.split('\n').slice(1).map(line => line.split('/')[0].trim()).filter(Boolean))];
@@ -23,7 +28,7 @@ test('корінь РВН: відмінки, апостроф, омоніми', 
   for (const [from, to] of [['У міфі.', 'У міті.'], ['Багато міфів.', 'Багато мітів.'], ['Міфічний, міфізувати.', 'Мітичний, мітизувати.'],
     ['Пан’європейський рух.', 'Паневропейський рух.'], ['Безефірний.', 'Безетерний.'], ['Кількаплановий, неспланований.', 'Кількапляновий, несплянований.'],
     ['Звуколабораторія.', 'Звуколябораторія.']]) assert.equal(edit(from).text, to);
-  for (const text of ['Карфагенцю, карфагенців.', 'Колаборант, колаборатор.', 'Атріум.']) assert.equal(engine.edit(text).text, text);
+  for (const text of ['Карфагенцю, карфагенців.', 'Колаборант, колаборатор.']) assert.equal(engine.edit(text).text, text);
   // Похідні, яких путівник не визначає, лише пропонуємо — в усіх відмінках.
   for (const form of ['планка', 'планці', 'планок', 'планкою', 'Ломбардія', 'Ломбардії', 'Ломбардію']) {
     assert.equal(edit(form).text, form); assert.equal(edit(form).reviews.length, 1, form);
@@ -168,17 +173,18 @@ test('прямі лапки: певна лише однозначна пара',
 });
 
 test('друге застосування нічого не міняє, а форми РВН відомі словникові', () => {
-  // Усі форми слів, де є літери кореня або «клас» чи «зал», та кожне тридцяте слово словника.
-  const letters = new RegExp([...engine.roots().map(rule => rule.from), 'клас', 'зал', 'бацил', 'медіа', 'телеграм', 'інстаграм'].join('|'), 'iu');
-  const forms = [...new Set(lemmas.filter((lemma, i) => i % 30 === 0 || letters.test(lemma)).flatMap(lemma => spell.forms(lemma)))];
+  // Слова, де є літери кореня чи загального правила, «клас» або «зал», та кожне тридцяте слово словника. З кожного беремо початкову форму
+  // й половину решти, з сусіднього — другу половину: так у кожному корені перевірено всі закінчення, а тест лишається коротким.
+  const letters = new RegExp([...engine.roots().map(rule => rule.pattern?.source || rule.from), 'клас', 'зал', 'бацил', 'медіа', 'телеграм', 'інстаграм'].join('|'), 'iu');
+  const forms = [...new Set(lemmas.filter((lemma, i) => i % 30 === 0 || letters.test(lemma)).flatMap((lemma, n) => spell.forms(lemma).filter((_, i) => i === 0 || (i + n) % 2)))];
   assert.ok(forms.length > 100000, String(forms.length));
   const options = { euphony: false, typography: false };
-  // Дві третини змінених форм — понад 20 тисяч: решту проходить повний аудит, а тест має лишатися коротким.
-  const changed = forms.filter(form => { const result = edit(form); return result.text !== form || result.reviews.length; }).filter((_, i) => i % 3 !== 2);
-  assert.ok(changed.length > 20000, String(changed.length));
+  // Перше застосування — сам рушій, друге — повна перевірка: так кожну форму оброблено двічі, але не чотири рази.
+  const changed = forms.map(form => { const result = edit(form); return result.text !== form || result.reviews.length ? [form, result.text] : null; }).filter(Boolean);
+  assert.ok(changed.length > 30000, String(changed.length));
   for (let i = 0; i < changed.length; i += 40) {
-    const source = changed.slice(i, i + 40).join('\n'), first = analyze(source, options), second = analyze(first.text, options);
-    assert.equal(second.text, first.text);
+    const [source, first] = [0, 1].map(k => changed.slice(i, i + 40).map(pair => pair[k]).join('\n')), second = analyze(first, options);
+    assert.equal(second.text, first);
     const spelling = result => result.issues.filter(item => item.type === 'spelling');
     // Слово, невідоме й у стандартному написанні (частини складних слів), не рахуємо.
     const unknown = spelling(second);
@@ -407,20 +413,53 @@ test('текст за путівником не дістає ні виправл
 test('іменники РВН узгоджуються з означенням і числівником', () => {
   const rules = require('./grammar-rules.js').create(spell);
   const written = word => { const result = edit(word); return result.text !== word ? result.text : result.reviews[0]?.replacements[0] || word; };
+  // Слів, яких правила не зачіпають, більшість, тож відсіваємо їх сотнями, а не по одному.
+  const common = lemmas.filter(lemma => lemma[0] === lemma[0].toLocaleLowerCase('uk')), touched = [];
+  for (let i = 0; i < common.length; i += 100) {
+    const part = common.slice(i, i + 100), result = edit(part.join('\n')), lines = result.text.split('\n');
+    const hinted = new Set(result.reviews.map(item => result.text.slice(0, item.start).split('\n').length - 1));
+    touched.push(...part.filter((lemma, k) => lines[k] !== lemma || hinted.has(k)));
+  }
   const found = [];
   let count = 0;
-  for (const lemma of lemmas) {
-    if (lemma[0] !== lemma[0].toLocaleLowerCase('uk') || written(lemma) === lemma) continue;
+  for (const lemma of touched) {
+    if (written(lemma) === lemma) continue;
     const forms = rules.nounParadigm(lemma);
     // «Клас» і «зал» міняють рід, їх перевірено окремо.
     if (!forms?.gender || /(?:клас|зал)$/u.test(lemma)) continue;
     count++;
     const pick = (m, f, n) => ({ m, f, n })[forms.gender];
-    found.push(...[`${pick('новий', 'нова', 'нове')} ${written(lemma)}`, `${pick('два', 'дві', 'два')} ${written(forms.few[0])}`, `п’ять нових ${written(forms.many[0])}`]
-      .flatMap(text => analyze(text, { euphony: false, punctuation: false }).issues.map(item => `${text}: ${item.from} → ${item.replacements.join('/')}`)));
+    const text = [`${pick('новий', 'нова', 'нове')} ${written(lemma)}`, `${pick('два', 'дві', 'два')} ${written(forms.few[0])}`, `п’ять нових ${written(forms.many[0])}`].join('\n');
+    found.push(...analyze(text, { euphony: false, punctuation: false }).issues.map(item => `${text}: ${item.from} → ${item.replacements.join('/')}`));
   }
-  assert.ok(count > 600, String(count));
+  assert.ok(count > 2000, String(count));
   assert.deepEqual(found, []);
+});
+
+test('загальні правила й слова, які РВН пише сама: увесь відмінок, без підкреслень і мішаних форм', () => {
+  // Основа за словником → вона ж за РВН: кожна форма слова має міняти саме її.
+  for (const [lemma, from, to] of [['діалог', 'діало', 'діяло'], ['територіальний', 'територіальн', 'територіяльн'], ['авіація', 'авіаці', 'авіяці'], ['асоціація', 'асоціаці', 'асоціяці'], ['психіатр', 'психіатр', 'психіятр'],
+    ['індустріалізувати', 'індустріал', 'індустріял'], ['акваріум', 'акваріум', 'акваріюм'], ['нотаріус', 'нотаріус', 'нотаріюс'], ['авіаексперт', 'авіаексперт', 'авіяексперт'], ['медіаменеджер', 'медіаменеджер', 'медіяменеджер'],
+    ['євроінтеграція', 'євроінтеграці', 'евроінтеграці'], ['європарламентар', 'європарламентар', 'европарляментар'], ['маркетинг', 'маркетинг', 'маркетинґ'], ['мітингувати', 'мітингу', 'мітинґу'], ['рекрутинговий', 'рекрутингов', 'рекрутинґов'],
+    ['грант', 'грант', 'ґрант'], ['блогер', 'блогер', 'блоґер'], ['кіноклуб', 'кіноклуб', 'кіноклюб'], ['клубний', 'клубн', 'клюбн']]) {
+    const forms = spell.forms(lemma);
+    assert.ok(forms.length > 3 && forms.every(form => form.startsWith(from)), lemma);
+    for (const form of forms) { assert.equal(edit(form).text, to + form.slice(from.length)); assert.deepEqual(hints(to + form.slice(from.length), 'spelling', 'rvn'), []); }
+  }
+  // У «ринзі» г чергується з «з», тож міняти нема чого; для «блозі» є підказка «блоґу».
+  assert.equal(edit('На ринзі, у блозі, у блогу.').text, 'На ринзі, у блозі, у блоґу.');
+});
+
+test('загальні правила не чіпають меж частин слова, абревіятур, імен і спірних слів', () => {
+  for (const text of ['Поліамід, мініальбом, квазіаналітичний, тахіаритмія, періартрит, міліамперметр, тіамін, діазокопіювання, кардіалгія, поліуретан, бактеріурія, діуретик.', 'УНІАН, ЦДІАК, КІУС.',
+    'Діана, Юліана, Маріанна, Адріан, Себастіан, Еліас, Маріус, Юліус, Флемінг, Кіплінг, Геринг.', 'Діапазон, широкодіапазонний, піарник, біатлоністка, тріатлон, поліандрія, деміург.', 'Вікінги, цинга, цинги, протицинговий, тюринги.',
+    'Маріуполь, маріуполець, тіун, фріульський, іудей.', 'Облоги, облогою, загиблого, теплого, каблограма.', 'Клубок, клубка, клубочком, клубова, клубчастий, клубочіння.', 'Емігрантський, гранатовий.', 'У місті Невер над Луарою, у Ньєврові.']) {
+    const result = analyze(text, { euphony: false });
+    assert.equal(result.text.replace('Еміґрантський', 'Емігрантський'), text);
+    assert.deepEqual(result.issues.filter(item => item.type === 'rvn'), [], text);
+  }
+  // Спірне слово, написане з ія, теж не підкреслюємо.
+  assert.deepEqual(hints('Діяпазон, піяр, біятлон, поліяндрія.', 'spelling', 'rvn'), []);
 });
 
 test('слова, прямо названі в путівнику', () => {
